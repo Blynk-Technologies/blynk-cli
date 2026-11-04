@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -220,27 +221,20 @@ func templateLabel(id int32, name string) string {
 // resolveTemplateToken resolves a --template value to a Template: a
 // numeric token is looked up directly; anything else is resolved by
 // listing every template (there's no template search-by-name endpoint)
-// and matching by name, case-insensitive, preferring an exact match over
-// a substring one — mirroring resolveDeviceToken's approach.
+// and matching its alphanumeric id ("TMPL...") exactly, else its name,
+// case-insensitive, preferring an exact match over a substring one —
+// mirroring resolveDeviceToken's approach.
 func resolveTemplateToken(client *api.Client, token string) (*api.Template, error) {
 	if id, err := strconv.ParseInt(token, 10, 32); err == nil {
 		return client.GetTemplate(int32(id))
 	}
 
-	var all []api.Template
-	seen := 0
-	page := 0
-	for {
-		batch, total, err := client.ListTemplates(flagOrgID, page, 200)
-		if err != nil {
-			return nil, fmt.Errorf("list templates: %w", err)
-		}
-		all = append(all, batch...)
-		seen += len(batch)
-		if len(batch) == 0 || seen >= int(total) {
-			break
-		}
-		page++
+	all, err := listAllTemplates(client)
+	if err != nil {
+		return nil, err
+	}
+	if tpl := templateByTMPL(all, token); tpl != nil {
+		return tpl, nil
 	}
 
 	var exact, substr []api.Template
@@ -266,6 +260,37 @@ func resolveTemplateToken(client *api.Client, token string) (*api.Template, erro
 	default:
 		return nil, fmt.Errorf("no template found matching %q", token)
 	}
+}
+
+// listAllTemplates fetches every page of the org's templates.
+func listAllTemplates(client *api.Client) ([]api.Template, error) {
+	var all []api.Template
+	seen := 0
+	page := 0
+	for {
+		batch, total, err := client.ListTemplates(flagOrgID, page, 200)
+		if err != nil {
+			return nil, fmt.Errorf("list templates: %w", err)
+		}
+		all = append(all, batch...)
+		seen += len(batch)
+		if len(batch) == 0 || seen >= int(total) {
+			break
+		}
+		page++
+	}
+	return all, nil
+}
+
+// templateByTMPL finds the template with the given alphanumeric id (the
+// tmpl_id firmware reports), or nil.
+func templateByTMPL(templates []api.Template, tmplID string) *api.Template {
+	for i := range templates {
+		if slices.Contains(templates[i].TemplateIDs, tmplID) {
+			return &templates[i]
+		}
+	}
+	return nil
 }
 
 func templateCandidates(templates []api.Template) string {

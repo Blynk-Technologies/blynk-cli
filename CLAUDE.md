@@ -522,7 +522,7 @@ auth token before this was caught (fixed same day as `--online`, via the
 ## `device provision` — pair over BLE without the mobile app (added 2026-11-03)
 
 ```
-device provision --template <id-or-name> [--name] [--ble-name] [--wifi-ssid] [--wifi-pass] [-y]
+device provision [--template <id|TMPL id|name>] [--name] [--ble-name] [--wifi-ssid] [--wifi-pass] [-y]
 device provision --device <id-or-name> [--ble-name] ...      # pair an existing device / retry
 device scan [--ble-name] [--duration 10s]                     # list devices advertising provisioning
 ```
@@ -542,6 +542,13 @@ matters: everything that can fail cheaply (template lookup, scan, connect,
 `info`, fixed-firmware template mismatch) happens **before** the device is
 created; a failure after creation prints a `--device <id>` retry hint
 instead of leaving the user to create a second device.
+- **`--template` is optional** (2026-11-04, on request): fixed firmware
+  reports its own `tmpl_id` in `info`, matched against every template's
+  `templateIds` (`templateForDevice`). Template-free (`DYNAMIC`) firmware
+  gets the same fzf-style picker as `profile switch` (`pick` in
+  `cmd/picker.go`, generalised from `pickProfile`), mirroring the app's
+  template picker; with `-y` or no terminal it errors asking for
+  `--template`. `--template` also accepts a `TMPL…` id now.
 - More than one device advertising is a hard error listing them (a Pi in
   pairing mode was nearby during testing) — `--ble-name` picks one.
 - `templateId` goes in `set` **only for `fw_type: DYNAMIC`** firmware, as

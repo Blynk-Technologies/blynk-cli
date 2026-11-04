@@ -279,7 +279,7 @@ func profileSwitchCmd() *cobra.Command {
 			if len(names) == 0 {
 				return fmt.Errorf("no profiles saved yet, use `blynk profile add`")
 			}
-			name, err := pickProfile(names)
+			name, err := pick("Switch profile", names)
 			if err != nil {
 				return err
 			}

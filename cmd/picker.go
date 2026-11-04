@@ -8,13 +8,14 @@ import (
 	"golang.org/x/term"
 )
 
-// pickProfile is a minimal fzf-style interactive picker over profile names:
-// type to filter (substring, case-insensitive), Up/Down to move, Enter to
-// select, Esc/Ctrl-C to cancel.
-func pickProfile(names []string) (string, error) {
+// pick is a minimal fzf-style interactive picker (used by `profile switch`
+// and `device provision`): type to filter (substring, case-insensitive),
+// Up/Down to move, Enter to select, Esc/Ctrl-C to cancel. title is the
+// prompt line, e.g. "Switch profile".
+func pick(title string, names []string) (string, error) {
 	fd := int(os.Stdin.Fd())
 	if !term.IsTerminal(fd) {
-		return "", fmt.Errorf("profile switch requires an interactive terminal")
+		return "", fmt.Errorf("%s: needs an interactive terminal", strings.ToLower(title))
 	}
 
 	oldState, err := term.MakeRaw(fd)
@@ -25,7 +26,7 @@ func pickProfile(names []string) (string, error) {
 
 	query := ""
 	selected := 0
-	filtered := filterProfiles(names, query)
+	filtered := filterNames(names, query)
 	linesDrawn := 0
 
 	redraw := func() {
@@ -40,7 +41,7 @@ func pickProfile(names []string) (string, error) {
 			fmt.Fprint(os.Stderr, "\r")
 		}
 
-		fmt.Fprintf(os.Stderr, "Switch profile: %s\r\n", query)
+		fmt.Fprintf(os.Stderr, "%s: %s\r\n", title, query)
 		max := len(filtered)
 		if max > 15 {
 			max = 15
@@ -75,7 +76,7 @@ func pickProfile(names []string) (string, error) {
 		case n == 1 && (buf[0] == '\r' || buf[0] == '\n'): // Enter
 			fmt.Fprintln(os.Stderr)
 			if len(filtered) == 0 {
-				return "", fmt.Errorf("no matching profile")
+				return "", fmt.Errorf("no match for %q", query)
 			}
 			return filtered[selected], nil
 		case n == 1 && (buf[0] == 127 || buf[0] == 8): // Backspace
@@ -94,7 +95,7 @@ func pickProfile(names []string) (string, error) {
 			query += string(buf[0])
 		}
 
-		filtered = filterProfiles(names, query)
+		filtered = filterNames(names, query)
 		if selected >= len(filtered) {
 			selected = len(filtered) - 1
 		}
@@ -105,7 +106,7 @@ func pickProfile(names []string) (string, error) {
 	}
 }
 
-func filterProfiles(names []string, query string) []string {
+func filterNames(names []string, query string) []string {
 	if query == "" {
 		return names
 	}
