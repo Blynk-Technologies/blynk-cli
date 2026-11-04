@@ -178,7 +178,9 @@ it automatically; template-free (DYNAMIC) firmware gets a template picker.
 			// we're waiting for rather than look hung.
 			fmt.Printf("Waiting up to %s for Blynk to see it online...\n", onlineTimeout)
 			if err := waitOnline(client, d.ID, onlineTimeout); err != nil {
-				return retry(err)
+				// Pairing itself succeeded, so re-pairing won't help; the
+				// usual cause is the device having no route to the server.
+				return fmt.Errorf("%w\ndevice %d has its credentials but hasn't connected; check the device's network and logs (`blynk device get %d` shows when it does)", err, d.ID, d.ID)
 			}
 			fmt.Printf("✓ Device %d %q online\n", d.ID, d.Name)
 			return nil
