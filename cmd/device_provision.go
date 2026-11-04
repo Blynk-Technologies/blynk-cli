@@ -173,6 +173,10 @@ it automatically; template-free (DYNAMIC) firmware gets a template picker.
 			sess.Close()
 			fmt.Println("  device reports connected")
 
+			// The device's "connected" can just mean it saved the token
+			// (the edge agent says it before reaching Blynk), so say what
+			// we're waiting for rather than look hung.
+			fmt.Printf("Waiting up to %s for Blynk to see it online...\n", onlineTimeout)
 			if err := waitOnline(client, d.ID, onlineTimeout); err != nil {
 				return retry(err)
 			}
