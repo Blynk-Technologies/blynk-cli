@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/anthony-blynk/blynk-cli/internal/api"
 	"github.com/anthony-blynk/blynk-cli/internal/ble"
 )
 
@@ -19,6 +20,45 @@ func TestDefaultProvisionName(t *testing.T) {
 		if got := defaultProvisionName(in); got != want {
 			t.Errorf("defaultProvisionName(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+var provisionTemplates = []api.Template{
+	{ID: 349155, Name: "Modbus Gateway", TemplateIDs: []string{"TMPL4TuK3CZDs"}},
+	{ID: 327719, Name: "DT NTN quickstart with RF9151", TemplateIDs: []string{"TMPL5rRPAJa1R"}},
+}
+
+func TestResolveTemplateTokenByTMPL(t *testing.T) {
+	client := mockTemplateServer(t, provisionTemplates)
+	tpl, err := resolveTemplateToken(client, "TMPL5rRPAJa1R")
+	if err != nil || tpl.ID != 327719 {
+		t.Fatalf("tpl=%+v err=%v", tpl, err)
+	}
+}
+
+func TestTemplateForDeviceUsesReportedTemplate(t *testing.T) {
+	client := mockTemplateServer(t, provisionTemplates)
+	tpl, err := templateForDevice(client, &ble.Info{FwType: "0.1.0", TmplID: "TMPL4TuK3CZDs"})
+	if err != nil || tpl.ID != 349155 {
+		t.Fatalf("tpl=%+v err=%v", tpl, err)
+	}
+}
+
+func TestTemplateForDeviceUnknownReportedTemplateIsError(t *testing.T) {
+	client := mockTemplateServer(t, provisionTemplates)
+	_, err := templateForDevice(client, &ble.Info{TmplID: "TMPLnotHere00"})
+	if err == nil || !strings.Contains(err.Error(), "TMPLnotHere00") {
+		t.Fatalf("err = %v, want one naming the reported template", err)
+	}
+}
+
+func TestTemplateForDeviceDynamicWithYesIsError(t *testing.T) {
+	flagYes = true
+	t.Cleanup(func() { flagYes = false })
+	client := mockTemplateServer(t, provisionTemplates)
+	_, err := templateForDevice(client, &ble.Info{FwType: "DYNAMIC", TmplID: "DYNAMIC"})
+	if err == nil || !strings.Contains(err.Error(), "--template") {
+		t.Fatalf("err = %v, want a hint to pass --template", err)
 	}
 }
 

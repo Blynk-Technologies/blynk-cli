@@ -27,14 +27,18 @@ func deviceProvisionCmd() *cobra.Command {
 for it (or reuses one with --device), hands it the auth token and server
 over Bluetooth, and waits for it to come online. The token is never printed.
 
+Without --template, firmware that reports its own template is matched to
+it automatically; template-free (DYNAMIC) firmware gets a template picker.
+
+  blynk device provision
   blynk device provision --template "Modbus Gateway"
-  blynk device provision --template 349155 --ble-name F8XQ --name "Pump room gateway"
+  blynk device provision --template TMPL4TuK3CZDs --ble-name F8XQ --name "Pump room gateway"
   blynk device provision --device 576285          # retry / re-pair an existing device
   blynk device provision --template "T-Vending" --wifi-ssid MyNet   # ESP32: prompts for the password`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if (templateFlag == "") == (deviceFlag == "") {
-				return errors.New("pass exactly one of --template (create a new device) or --device (pair an existing one)")
+			if templateFlag != "" && deviceFlag != "" {
+				return errors.New("pass --template (create a new device) or --device (pair an existing one), not both")
 			}
 			if deviceFlag != "" && nameFlag != "" {
 				return errors.New("--name only applies when creating a device with --template")
@@ -45,8 +49,9 @@ over Bluetooth, and waits for it to come online. The token is never printed.
 				return err
 			}
 
-			// Resolve the cloud side before touching the radio, so a typo
-			// fails fast.
+			// Resolve whatever was given on the command line before
+			// touching the radio, so a typo fails fast. With neither flag,
+			// the template comes from the device's info reply below.
 			var existing *api.Device
 			var tpl *api.Template
 			if deviceFlag != "" {
@@ -60,13 +65,14 @@ over Bluetooth, and waits for it to come online. The token is never printed.
 				if tpl, err = client.GetTemplate(existing.TemplateID); err != nil {
 					return fmt.Errorf("get template %d: %w", existing.TemplateID, err)
 				}
-			} else if tpl, err = resolveTemplateToken(client, templateFlag); err != nil {
-				return fmt.Errorf("resolve template %q: %w", templateFlag, err)
+			} else if templateFlag != "" {
+				if tpl, err = resolveTemplateToken(client, templateFlag); err != nil {
+					return fmt.Errorf("resolve template %q: %w", templateFlag, err)
+				}
 			}
-			if len(tpl.TemplateIDs) == 0 {
+			if tpl != nil && len(tpl.TemplateIDs) == 0 {
 				return fmt.Errorf("template %s has no alphanumeric template id (TMPL...)", templateLabel(tpl.ID, tpl.Name))
 			}
-			tmplID := tpl.TemplateIDs[0]
 
 			if wifiSSID != "" && !cmd.Flags().Changed("wifi-pass") {
 				if wifiPass, err = promptSecret(fmt.Sprintf("Wi-Fi password for %q (empty for an open network)", wifiSSID)); err != nil {
@@ -101,10 +107,19 @@ over Bluetooth, and waits for it to come online. The token is never printed.
 			}
 			fmt.Printf("✓ Connected: firmware %s %s, template %s\n", info.FwType, info.FwVer, info.TmplID)
 
+			if tpl == nil {
+				if tpl, err = templateForDevice(client, info); err != nil {
+					return err
+				}
+			}
 			// Fixed firmware has its template baked in; pairing it with a
 			// device on another template would never work.
 			if !info.Dynamic() && info.TmplID != "" && !slices.Contains(tpl.TemplateIDs, info.TmplID) {
 				return fmt.Errorf("%q runs firmware for template %s, but %s is %s", p.Name, info.TmplID, templateLabel(tpl.ID, tpl.Name), strings.Join(tpl.TemplateIDs, "/"))
+			}
+			tmplID := tpl.TemplateIDs[0]
+			if !info.Dynamic() && info.TmplID != "" {
+				tmplID = info.TmplID // checked above to be one of tpl's ids
 			}
 
 			name := nameFlag
@@ -158,15 +173,21 @@ over Bluetooth, and waits for it to come online. The token is never printed.
 			sess.Close()
 			fmt.Println("  device reports connected")
 
+			// The device's "connected" can just mean it saved the token
+			// (the edge agent says it before reaching Blynk), so say what
+			// we're waiting for rather than look hung.
+			fmt.Printf("Waiting up to %s for Blynk to see it online...\n", onlineTimeout)
 			if err := waitOnline(client, d.ID, onlineTimeout); err != nil {
-				return retry(err)
+				// Pairing itself succeeded, so re-pairing won't help; the
+				// usual cause is the device having no route to the server.
+				return fmt.Errorf("%w\ndevice %d has its credentials but hasn't connected; check the device's network and logs (`blynk device get %d` shows when it does)", err, d.ID, d.ID)
 			}
 			fmt.Printf("✓ Device %d %q online\n", d.ID, d.Name)
 			return nil
 		},
 	}
 
-	cmd.Flags().StringVar(&templateFlag, "template", "", "Create a new device on this template (id or name)")
+	cmd.Flags().StringVar(&templateFlag, "template", "", "Template for the new device: id, TMPL id or name (default: the one the firmware reports, else a picker)")
 	cmd.Flags().StringVar(&deviceFlag, "device", "", "Pair an existing device instead of creating one (id or name)")
 	cmd.Flags().StringVar(&nameFlag, "name", "", "Name for the new device (default: the advertised name without \"Blynk \")")
 	cmd.Flags().StringVar(&bleName, "ble-name", "", "Only pair a device whose advertised name contains this, e.g. its F8XQ suffix")
@@ -252,6 +273,44 @@ var provisionStageLabels = map[string]string{
 	"connecting":       "connecting...",
 	"connecting_net":   "joining the network",
 	"connecting_cloud": "connecting to Blynk",
+}
+
+// templateForDevice picks the template when none was given on the command
+// line. Fixed firmware reports its own (tmpl_id), so it's looked up; a
+// template-free (DYNAMIC) device needs one chosen, like the app's template
+// picker, which needs a terminal — with -y it's an error instead.
+func templateForDevice(client *api.Client, info *ble.Info) (*api.Template, error) {
+	if !info.Dynamic() && info.TmplID != "" {
+		all, err := listAllTemplates(client)
+		if err != nil {
+			return nil, err
+		}
+		tpl := templateByTMPL(all, info.TmplID)
+		if tpl == nil {
+			return nil, fmt.Errorf("the device's firmware is for template %s, which isn't in this organization (wrong profile?)", info.TmplID)
+		}
+		fmt.Printf("✓ Template %s, reported by the device\n", templateLabel(tpl.ID, tpl.Name))
+		return tpl, nil
+	}
+
+	if flagYes {
+		return nil, errors.New("the device's firmware is template-free (DYNAMIC); pass --template to choose one")
+	}
+	all, err := listAllTemplates(client)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(all, func(a, b api.Template) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	labels := make([]string, len(all))
+	for i, t := range all {
+		labels[i] = templateLabel(t.ID, t.Name)
+	}
+	fmt.Println("The device's firmware is template-free; choose a template for it.")
+	choice, err := pick("Template", labels)
+	if err != nil {
+		return nil, fmt.Errorf("%w (or pass --template)", err)
+	}
+	return &all[slices.Index(labels, choice)], nil
 }
 
 // pickPeripheral requires exactly one advertising device, so credentials

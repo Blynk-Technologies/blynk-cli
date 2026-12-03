@@ -162,9 +162,20 @@ func Dial(p Peripheral, connectTimeout time.Duration) (*Session, error) {
 		return fail("subscribe to %q: %w", p.Name, err)
 	}
 
+	// The gateways accept write-without-response; some firmware's RX only
+	// takes acknowledged writes (a ForkFarms device, 2026-11-04). tinygo
+	// only exposes characteristic properties on Windows, so try one and
+	// stick with the other once it's refused.
+	withResponse := false
 	s := &Session{
 		write: func(b []byte) error {
-			_, err := rx.WriteWithoutResponse(b)
+			if !withResponse {
+				if _, err := rx.WriteWithoutResponse(b); err == nil {
+					return nil
+				}
+				withResponse = true
+			}
+			_, err := rx.Write(b)
 			return err
 		},
 		in:    in,
