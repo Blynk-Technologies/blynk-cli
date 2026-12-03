@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -261,8 +262,14 @@ func deviceScanCmd() *cobra.Command {
 
 // scanRowFormat has fixed widths because streamed rows can't be aligned
 // after the fact: advertised names are kept under ~30 bytes by the 31-byte
-// advertising packet, and a MAC address is 17 characters.
-const scanRowFormat = "%-30s  %-17s  %s\n"
+// advertising packet, and a MAC address is 17 characters — except on macOS,
+// where CoreBluetooth hides the MAC behind a 36-character per-host UUID.
+var scanRowFormat = func() string {
+	if runtime.GOOS == "darwin" {
+		return "%-30s  %-36s  %s\n"
+	}
+	return "%-30s  %-17s  %s\n"
+}()
 
 // sortByRSSI puts the strongest signal (usually the nearest device) first.
 func sortByRSSI(ps []ble.Peripheral) {
