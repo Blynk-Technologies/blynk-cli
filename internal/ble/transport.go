@@ -5,6 +5,7 @@ package ble
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -163,10 +164,20 @@ func Dial(p Peripheral, connectTimeout time.Duration) (*Session, error) {
 	}
 
 	// The gateways accept write-without-response; some firmware's RX only
-	// takes acknowledged writes (a ForkFarms device, 2026-11-04). tinygo
-	// only exposes characteristic properties on Windows, so try one and
-	// stick with the other once it's refused.
-	withResponse := false
+	// takes acknowledged writes (a ForkFarms device, 2026-11-04). On
+	// Windows, an unsupported WriteWithoutResponse comes back as a real
+	// error, so it's worth trying first and falling back once refused.
+	// CoreBluetooth (macOS) has no delivery confirmation for "without
+	// response" writes at all — WriteWithoutResponse returns nil whether
+	// or not the peripheral actually accepted it — so that fallback can
+	// never trigger there, silently dropping every message to a
+	// response-only device (confirmed against a ForkFarms unit,
+	// 2026-12-03: connects and subscribes fine, but every write is lost,
+	// so the device never even replies to the first "info" request).
+	// BlueZ (Linux) isn't known to have the same gap, but tinygo doesn't
+	// expose characteristic properties there either to decide safely, so
+	// it gets the same always-acknowledged treatment as macOS.
+	withResponse := runtime.GOOS != "windows"
 	s := &Session{
 		write: func(b []byte) error {
 			if !withResponse {
