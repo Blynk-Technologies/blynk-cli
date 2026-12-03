@@ -128,3 +128,13 @@ func (c *Client) CreateDevice(req CreateDeviceRequest) (*Device, error) {
 	}
 	return &d, nil
 }
+
+// DeleteDevice calls DELETE /api/v1/organization/device. The server returns
+// 204 on success and 404 if the device doesn't exist or isn't accessible.
+func (c *Client) DeleteDevice(deviceID int64, orgID int64) error {
+	q := url.Values{"deviceId": {strconv.FormatInt(deviceID, 10)}}
+	if orgID != 0 {
+		q.Set("orgId", strconv.FormatInt(orgID, 10))
+	}
+	return c.Delete("/api/v1/organization/device", q, nil)
+}

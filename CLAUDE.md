@@ -622,6 +622,100 @@ different/riskier operation than invite, which needs no password) and
 `PUT /users/role` (change an existing user's role). Same
 confirmation-prompt care applies if building these.
 
+## `rework` command group — factory OTA rework-station automation (added 2026-12-03)
+
+ForkFarms-specific, but built as a general blynk-cli command since the shape
+(BLE-provision many units unattended, wait for an already-running OTA
+shipment to reach them, clean them up) isn't ForkFarms-specific in itself.
+Built on request after walking through the operator experience: ~650
+already-shipped units have buggy firmware that can't be reflashed over USB
+and can't rely on the customer ever opening the Blynk app, so ForkFarms
+reworks each one at the factory before it ships — unpack, power up,
+provision, wait for the OTA that's already targeting the template, wipe the
+unit's config so it ships clean, repackage.
+
+```
+blynk rework run --template <id|TMPL id|name> --target-version <fw version> \
+  [--wifi-ssid] [--wifi-pass] [--concurrency 8] [--name-prefix Rework] \
+  [--ble-name] [--scan-interval 3s] [--connect-timeout 30s] \
+  [--online-timeout 1m] [--ota-timeout 15m] [--keep-devices] \
+  [--terminal-datastream Terminal] [--skip-wipe]
+```
+
+Runs continuously (Ctrl-C to stop, `signal.NotifyContext`) rather than
+once: scans for BLE provisioning on a loop (`reworkStation.watch`), and
+every newly-seen peripheral address gets its own goroutine
+(`reworkStation.process`), bounded by `--concurrency` (a semaphore channel).
+Reuses `device_provision.go`'s BLE/template/naming helpers directly
+(`resolveTemplateToken`, `templateLabel`, `defaultProvisionName`,
+`provisionStageLabels`, `waitOnline`) rather than duplicating them.
+
+**Concurrency only bounds how many units are mid-rework (online/waiting for
+OTA) at once — the actual Bluetooth pairing step (Dial/Info/Configure/
+Connect) is always serialized by a station-wide `bleMu` mutex**, regardless
+of `--concurrency`, since most host BLE stacks can't reliably run several
+central connection attempts at once. That pairing step is brief; the slow
+part (waiting for OTA) doesn't touch the radio at all, so raising
+`--concurrency` well above 1 is safe and is the default (8).
+
+**No per-device OTA status in the Platform API** (same gap as `shipment
+deploy --wait`, see above, and the subject of the Dash issue filed for
+Nikita 2026-12-02): success is detected by polling `GetDevice` until
+`hardwareInfo.version` matches `--target-version`
+(`waitForFirmwareVersion`). This command doesn't create the OTA shipment
+itself — it assumes one targeting `--template` (or an "all devices on this
+template" fleet) is already running in Blynk Air, the same way
+`shipment deploy` or the console already does it; a unit just needs to come
+online to receive it.
+
+**Wiping a unit's config after a successful OTA turned out not to need any
+new firmware at all** (Vasyl, 2026-12-03, Slack): Edgent's console
+subsystem already ships today, wired to a per-template datastream (named
+"Terminal" on ForkFarms' template, via `edgent_console_set_datastream`) —
+writing the string `"config erase"` to it runs the already-registered
+`console_cmd_config`'s erase branch (`edgent_configstore_erase()`), and
+`"reboot"` restarts the unit back into `WAIT_CONFIG` (out-of-box) state.
+`reworkStation.wipeConfig` sends both, 2s apart, over a normal Platform API
+datastream write — no BLE reconnect, no firmware change. This also means
+the unit's existing WAIT_CONFIG LED pattern (already distinct from
+CONNECTED) may already be a usable "safe to unplug" signal on its own,
+without the separate rework-complete LED flash originally discussed with
+Vasyl — worth confirming on a real unit before deciding that flash is still
+needed.
+- Added `internal/api/datastreams.go`: `ListDeviceDatastreams` (`GET
+  /api/v2/organization/device/datastreams`, used once per template to
+  resolve "Terminal"'s numeric `dataStreamId` — cached in
+  `reworkStation.terminalDSID`, not re-looked-up per unit, since datastream
+  ids are a template-schema property) and `UpdateDeviceDatastream` (`POST
+  /api/v1/organization/device/datastream`, body `{deviceId, dataStreamId,
+  value}`, needs `ORG_DEVICES_CONTROL`). `--terminal-datastream` overrides
+  the label (default "Terminal") for other templates; `--skip-wipe` turns
+  the whole step off.
+- Wipe failure **leaves the device undeleted** rather than deleting it
+  anyway — deleting first would mean no way to retry the wipe on a unit
+  that still has stale Wi-Fi creds/a soon-to-be-revoked token on it.
+
+**Added `internal/api/devices.go`'s `DeleteDevice`** (`DELETE
+/api/v1/organization/device?deviceId=`, 204 on success) — confirmed to
+exist via the live docs 2026-12-02 (`devices.md`) after initially assuming
+it might not and planning to ask the server team; needed here to clean up
+the temporary device record after a successful rework.
+
+**Failure/retry semantics**: a failure before a Blynk device exists for the
+unit (BLE connect, info read, wrong template) is safe to auto-retry — the
+address is forgotten so a re-plug is picked up again next scan. A failure
+after a device has been created is *not* auto-retried (that would create a
+second device for the same physical unit); the error names the manual
+recovery path, usually `blynk device provision --device <id>` to finish
+pairing an already-created device. `reworkStation.process`'s `fail`
+closure takes this as an explicit `retry bool` rather than inferring it.
+
+**Not built yet, ask first**: anything to create/manage the OTA shipment
+itself (this command assumes one already exists); a BLE-triggered "rework
+complete" signal distinct from the existing WAIT_CONFIG LED pattern (see
+above — may not be needed at all); re-pairing an existing device from
+`rework run` directly instead of pointing at `device provision --device`.
+
 ## Also designed but NOT being built yet
 
 Full command-tree sketch exists for: `org`, `datastream`, `template`
