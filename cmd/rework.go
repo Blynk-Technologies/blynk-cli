@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -44,8 +46,10 @@ pairing step itself is ever done one at a time (a host radio limitation,
 not a --concurrency one), so raising --concurrency is safe.
 
 There is no per-device OTA status in the Platform API yet, so success is
-detected by polling the device's own reported firmware version against
---target-version.
+detected by polling the device's own reported firmware version until it's
+at least --target-version (dotted-numeric compared, so a unit already past
+it — e.g. manually flashed ahead for testing — is recognized immediately
+rather than polled until --ota-timeout).
 
 A failure before a Blynk device is created for the unit (e.g. the Bluetooth
 link itself) is safe to retry — just unplug and re-plug. A failure after
@@ -113,7 +117,7 @@ says what to do by hand (usually "blynk device provision --device <id>").
 	}
 
 	cmd.Flags().StringVar(&templateFlag, "template", "", "Template the units run (id, TMPL id, or name) (required)")
-	cmd.Flags().StringVar(&targetVersion, "target-version", "", "Firmware version that means a unit's OTA succeeded, matched against hardwareInfo.version (required)")
+	cmd.Flags().StringVar(&targetVersion, "target-version", "", "Minimum firmware version that means a unit's OTA succeeded, compared against hardwareInfo.version (required)")
 	cmd.Flags().StringVar(&wifiSSID, "wifi-ssid", "", "Factory Wi-Fi network to join each unit to")
 	cmd.Flags().StringVar(&wifiPass, "wifi-pass", "", "Wi-Fi password (prompted for if --wifi-ssid is set and this isn't)")
 	cmd.Flags().StringVar(&namePrefix, "name-prefix", "Rework", "Prefix for the temporary device name created per unit")
@@ -297,7 +301,6 @@ func (st *reworkStation) process(ctx context.Context, p ble.Peripheral) {
 		fail(fmt.Errorf("device %d: %w", d.ID, err), false)
 		return
 	}
-	logf("firmware %s confirmed", st.targetVersion)
 
 	if !st.skipWipe {
 		if err := st.wipeConfig(d.ID, logf); err != nil {
@@ -382,9 +385,9 @@ func (st *reworkStation) pair(ctx context.Context, p ble.Peripheral, logf func(s
 	return sess, info, nil
 }
 
-// waitForFirmwareVersion polls GetDevice until hardwareInfo.version matches
-// targetVersion or otaTimeout elapses. There's no per-device OTA status in
-// the Platform API, so this is the only available success signal.
+// waitForFirmwareVersion polls GetDevice until hardwareInfo.version is at
+// least targetVersion or otaTimeout elapses. There's no per-device OTA
+// status in the Platform API, so this is the only available success signal.
 func (st *reworkStation) waitForFirmwareVersion(deviceID int64, logf func(string, ...any)) error {
 	deadline := time.Now().Add(st.otaTimeout)
 	var lastVersion string
@@ -394,7 +397,12 @@ func (st *reworkStation) waitForFirmwareVersion(deviceID int64, logf func(string
 			lastVersion = d.HardwareInfo.Version
 			logf("firmware version: %s", lastVersion)
 		}
-		if err == nil && d.HardwareInfo != nil && d.HardwareInfo.Version == st.targetVersion {
+		if err == nil && d.HardwareInfo != nil && versionAtLeast(d.HardwareInfo.Version, st.targetVersion) {
+			if d.HardwareInfo.Version == st.targetVersion {
+				logf("firmware %s confirmed", lastVersion)
+			} else {
+				logf("firmware %s confirmed (already past target %s)", lastVersion, st.targetVersion)
+			}
 			return nil
 		}
 		if time.Now().After(deadline) {
@@ -405,4 +413,45 @@ func (st *reworkStation) waitForFirmwareVersion(deviceID int64, logf func(string
 		}
 		time.Sleep(5 * time.Second)
 	}
+}
+
+// versionAtLeast reports whether reported is >= target, comparing
+// dot-separated numeric segments (so "1.0.10" correctly beats "1.0.9",
+// unlike a plain string or lexical compare) so a unit that's already past
+// --target-version (e.g. a test unit manually flashed ahead) is recognized
+// as done rather than polled until --ota-timeout. Falls back to an exact
+// string match if either side isn't purely dotted-numeric, since that's
+// the only safe thing to do once "greater than" isn't well-defined.
+func versionAtLeast(reported, target string) bool {
+	r, rerr := parseDottedVersion(reported)
+	t, terr := parseDottedVersion(target)
+	if rerr != nil || terr != nil {
+		return reported == target
+	}
+	for i := 0; i < len(r) || i < len(t); i++ {
+		var rv, tv int
+		if i < len(r) {
+			rv = r[i]
+		}
+		if i < len(t) {
+			tv = t[i]
+		}
+		if rv != tv {
+			return rv > tv
+		}
+	}
+	return true // equal
+}
+
+func parseDottedVersion(s string) ([]int, error) {
+	parts := strings.Split(s, ".")
+	nums := make([]int, len(parts))
+	for i, p := range parts {
+		n, err := strconv.Atoi(strings.TrimSpace(p))
+		if err != nil {
+			return nil, fmt.Errorf("segment %q of %q isn't numeric: %w", p, s, err)
+		}
+		nums[i] = n
+	}
+	return nums, nil
 }
