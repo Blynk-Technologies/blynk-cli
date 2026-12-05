@@ -17,6 +17,7 @@ var (
 	serviceUUID = mustUUID("95e30001-5737-45a9-a092-a88e2e5dd659")
 	rxUUID      = mustUUID("95e30002-5737-45a9-a092-a88e2e5dd659") // app -> device writes
 	txUUID      = mustUUID("95e30003-5737-45a9-a092-a88e2e5dd659") // device -> app notifications
+	rawUUID     = mustUUID("95e30004-5737-45a9-a092-a88e2e5dd659") // app -> device firmware data (Bluetooth OTA only)
 )
 
 func mustUUID(s string) bluetooth.UUID {
@@ -134,17 +135,22 @@ func Dial(p Peripheral, connectTimeout time.Duration) (*Session, error) {
 	if err != nil || len(svcs) == 0 {
 		return fail("discover provisioning service on %q: %v", p.Name, err)
 	}
-	chars, err := svcs[0].DiscoverCharacteristics([]bluetooth.UUID{rxUUID, txUUID})
+	// Discover everything rather than naming the UUIDs: asking for one the
+	// device lacks (raw, on firmware without Bluetooth OTA) fails the
+	// whole discovery on some backends.
+	chars, err := svcs[0].DiscoverCharacteristics(nil)
 	if err != nil {
 		return fail("discover characteristics on %q: %w", p.Name, err)
 	}
-	var rx, tx *bluetooth.DeviceCharacteristic
+	var rx, tx, raw *bluetooth.DeviceCharacteristic
 	for i := range chars {
 		switch chars[i].UUID() {
 		case rxUUID:
 			rx = &chars[i]
 		case txUUID:
 			tx = &chars[i]
+		case rawUUID:
+			raw = &chars[i]
 		}
 	}
 	if rx == nil || tx == nil {
@@ -191,6 +197,14 @@ func Dial(p Peripheral, connectTimeout time.Duration) (*Session, error) {
 		},
 		in:    in,
 		close: dev.Disconnect,
+	}
+	if raw != nil {
+		// Write-without-response only; a dropped chunk shows up as a
+		// block CRC mismatch and the block is resent.
+		s.writeRaw = func(b []byte) error {
+			_, err := raw.WriteWithoutResponse(b)
+			return err
+		}
 	}
 	if mtu, err := rx.GetMTU(); err == nil {
 		s.MTU = int(mtu)
