@@ -14,8 +14,8 @@ sessions.
 ## Current scope (build this first)
 
 **`profile`/`auth`**, **`shipment`**, and now minimal **`device`** and
-**`user`** groups (`list`/`get` on both, plus `device provision` and
-`user invite` — see below). Everything else
+**`user`** groups (`list`/`get` on both, plus `device provision`,
+`device flash` and `user invite` — see below). Everything else
 (org, template, tag, automation, webhook, provisioning, static-token,
 upload, oauth) is designed (see below) but not being implemented yet —
 don't scaffold those commands until asked.
@@ -385,6 +385,7 @@ blynk-cli/
       shipments.go             # typed request/response structs + calls for the Shipments endpoints
     ble/
       ble.go              # BLE provisioning protocol (pure Go, unit-tested)
+      ota.go               # Bluetooth firmware update protocol (pure Go, unit-tested)
       transport.go         # tinygo.org/x/bluetooth radio (//go:build !darwin || cgo)
       transport_unsupported.go  # macOS without cgo: Scan/Dial return ErrUnsupported
     output/
@@ -414,7 +415,9 @@ is built.
   `address`/`id` bugs early once written.
 - `internal/output`: table alignment, JSON/YAML/table dispatch (100% covered).
 - `internal/ble`: the provisioning protocol against a fake device, using the
-  real EG5120 exchange as replies (set_fail/net_fail, MTU limit, timeouts).
+  real EG5120 exchange as replies (set_fail/net_fail, MTU limit, timeouts);
+  Bluetooth OTA against `fakeOTADevice` in `ota_test.go`, which mirrors
+  `provisioning_ota.c`'s block/CRC/resume logic (not yet a real capture).
   The radio itself can only be tested by hand.
 - `cmd`: pure logic (device-token parsing, auto-naming, byte formatting,
   `--wait` stage inference) plus a mocked-HTTP-server test of
@@ -578,6 +581,45 @@ job checks that path before tagging. **Mac BLE confirmed working**
 (2026-12-03, v0.4.0 release zip, `device scan` found a ForkFarms unit).
 macOS shows a per-host CoreBluetooth UUID instead of the MAC address,
 hence the wider ADDRESS column on darwin in `device scan`.
+
+## `device flash` — firmware update over Bluetooth (added 2026-12-05)
+
+```
+device flash --file fw.bin|fw.bin.hs [--ble-name] [--no-verify] [-y]
+```
+
+Plays the Blynk app's side of Edgent ESP-IDF's Bluetooth OTA (branch
+`ble_ota` of `C:\Blynk\Edgent-ESP-IDF-internal`, Vasyl, 2026-12-02 — **not
+merged to main yet, so the protocol may still change**; the reference is
+`provisioning_ota.c`). Protocol is in `internal/ble/ota.go`'s header
+comment. Needs no profile or server. **Not yet run against real hardware**
+— the fake device was written from the firmware source.
+- Only works while the device is in provisioning mode (WAIT_CONFIG): that's
+  the only time the firmware runs the BLE service. Not a way to update
+  units already online in the field.
+- Firmware data goes to a fourth characteristic, raw `95e30004-…`
+  (write-without-response). `Dial` now discovers all characteristics and
+  picks by UUID, because naming one the device lacks fails the whole
+  discovery on Windows; `Session.writeRaw` is nil on older firmware and
+  `Flash` returns `ErrOTAUnsupported`.
+- `ota_start` always sends the name `firmware.bin`/`firmware.bin.hs`: the
+  device only checks the extension, and a real filename could push the
+  message past one write at small MTUs.
+- Resume: `ota_info`'s `sha256` is the digest of the bytes received *so
+  far*, so compare it with the image's prefix of that length. A matching
+  prefix can still belong to a different whole image, which the device
+  refuses; `Flash` then starts over at 0.
+- `.bin` must start with 0xE9 (ESP app magic) so a wrong file fails before
+  the transfer. `.bin.hs` is sent as-is; the CLI has no heatshrink
+  compressor (window 8 / lookahead 4 per `ota_fw_package.c`) — add one if
+  plain `.bin` transfers turn out too slow.
+- No authentication in the firmware: anyone in range of a unit in
+  provisioning mode can flash it. Raised with the user, not ours to fix.
+- After `ota_ok` the device reboots; the CLI rescans for the same address
+  and reads `info` to show the new version. A same version afterwards is a
+  warning (could be a rollback, or a same-version image), not an error.
+- Possible follow-up, not built: `rework run --ble-firmware` to flash over
+  BLE instead of waiting for Blynk Air, for units whose firmware has this.
 
 ## `user` command group (minimal — added 2026-09-13)
 

@@ -15,7 +15,7 @@ import (
 
 var deviceCmd = &cobra.Command{
 	Use:   "device",
-	Short: "Inspect and provision devices",
+	Short: "Inspect, provision and flash devices",
 }
 
 func init() {
@@ -25,6 +25,7 @@ func init() {
 		deviceGetCmd(),
 		deviceProvisionCmd(),
 		deviceScanCmd(),
+		deviceFlashCmd(),
 	)
 }
 

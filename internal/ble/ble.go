@@ -62,8 +62,9 @@ type setMessage struct {
 
 // Session is an open provisioning link to one device.
 type Session struct {
-	write func([]byte) error
-	in    <-chan []byte
+	write    func([]byte) error
+	writeRaw func([]byte) error // firmware image data; nil if the device has no raw characteristic
+	in       <-chan []byte
 	close func() error
 	// MTU is the negotiated ATT MTU, 0 if unknown. Each message must fit in
 	// one write (the protocol has no framing).
