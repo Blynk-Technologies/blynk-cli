@@ -7,7 +7,7 @@ for Blynk employees working across many customer orgs/servers.
 
 Binaries for Windows, macOS, and Linux (amd64 + arm64) are published on the
 [latest release](https://github.com/anthony-blynk/blynk-cli/releases/latest).
-The commands below install `v0.5.1` specifically — check the releases page
+The commands below install `v0.6.0` specifically — check the releases page
 for a newer version and swap it into the URL if one exists.
 
 ### Linux / Raspberry Pi
@@ -21,7 +21,7 @@ uname -m
 `aarch64` → arm64 (e.g. a 64-bit Raspberry Pi OS on a Pi 4/5); `x86_64` → amd64.
 
 ```bash
-curl -L https://github.com/anthony-blynk/blynk-cli/releases/download/v0.5.1/blynk-cli_0.5.1_linux_arm64.zip -o /tmp/blynk.zip \
+curl -L https://github.com/anthony-blynk/blynk-cli/releases/download/v0.6.0/blynk-cli_0.6.0_linux_arm64.zip -o /tmp/blynk.zip \
   && unzip -o /tmp/blynk.zip -d /tmp/blynk-cli \
   && sudo install -m 755 /tmp/blynk-cli/blynk /usr/local/bin/blynk \
   && blynk --version
@@ -38,7 +38,7 @@ uname -m
 ```
 
 ```bash
-curl -L https://github.com/anthony-blynk/blynk-cli/releases/download/v0.5.1/blynk-cli_0.5.1_darwin_arm64.zip -o /tmp/blynk.zip \
+curl -L https://github.com/anthony-blynk/blynk-cli/releases/download/v0.6.0/blynk-cli_0.6.0_darwin_arm64.zip -o /tmp/blynk.zip \
   && unzip -o /tmp/blynk.zip -d /tmp/blynk-cli \
   && sudo install -m 755 /tmp/blynk-cli/blynk /usr/local/bin/blynk \
   && blynk --version
@@ -49,7 +49,7 @@ curl -L https://github.com/anthony-blynk/blynk-cli/releases/download/v0.5.1/blyn
 ### Windows (PowerShell)
 
 ```powershell
-Invoke-WebRequest -Uri "https://github.com/anthony-blynk/blynk-cli/releases/download/v0.5.1/blynk-cli_0.5.1_windows_amd64.zip" -OutFile "$env:TEMP\blynk.zip"
+Invoke-WebRequest -Uri "https://github.com/anthony-blynk/blynk-cli/releases/download/v0.6.0/blynk-cli_0.6.0_windows_amd64.zip" -OutFile "$env:TEMP\blynk.zip"
 Expand-Archive -Path "$env:TEMP\blynk.zip" -DestinationPath "$env:LOCALAPPDATA\blynk-cli" -Force
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if ($userPath -notlike "*blynk-cli*") {
