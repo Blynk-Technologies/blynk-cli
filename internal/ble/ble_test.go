@@ -155,3 +155,33 @@ func TestIgnoresNonJSONNotifications(t *testing.T) {
 		t.Fatalf("info=%+v err=%v", info, err)
 	}
 }
+
+func TestInterfaces(t *testing.T) {
+	// Edgent ESP-IDF (format from provisioning_svr.c) and a Linux gateway
+	// (blynk-provisioning _ble.py) side by side.
+	s, _ := newFakeSession(t, 517, map[string][]string{"ifs": {
+		`{"t":"ifs_start"}`,
+		`{"t":"if","name":"wifi","mac":"ec:da:3b:be:be:44","scan":1,"static_ip":1,"5ghz":0}`,
+		`{"t":"if","name":"eth","mac":"B4:E6:2D:DF:62:CD","status":"unavailable","static_ip":1}`,
+		`{"t":"if","name":"cell","imei":"351234567890123","imsi":"","iccid":"8944500000000000000","scan":0,"pin":0,"apn":1}`,
+		`{"t":"ifs_end"}`,
+	}})
+	ifs, err := s.Interfaces(ctx(t))
+	if err != nil {
+		t.Fatalf("Interfaces: %v", err)
+	}
+	if len(ifs) != 3 || ifs[0].MAC != "ec:da:3b:be:be:44" || ifs[1].Status != "unavailable" || ifs[2].IMEI != "351234567890123" {
+		t.Errorf("ifs = %+v", ifs)
+	}
+}
+
+func TestInfoWithUIDAndCaps(t *testing.T) {
+	// Real reply from the HX78 test board on the ble_ota branch (2026-12-06).
+	s, _ := newFakeSession(t, 517, map[string][]string{"info": {
+		`{"t":"info","vendor":"Blynk","tmpl_id":"TMPLbleOTAtst","fw_type":"TMPLbleOTAtst","fw_ver":"0.0.2","name":"Blynk BLE OTA Test-HX78","uid":"37bb05c2-df12-48b6-9fd7-2d443b8e9295","caps":["live_status"]}`,
+	}})
+	info, err := s.Info(ctx(t))
+	if err != nil || info.UID != "37bb05c2-df12-48b6-9fd7-2d443b8e9295" || len(info.Caps) != 1 || info.FwVer != "0.0.2" {
+		t.Fatalf("info=%+v err=%v", info, err)
+	}
+}

@@ -136,6 +136,7 @@ blynk device list
 blynk device get <id-or-name>
 blynk device provision                           # pair over Bluetooth, no phone needed
 blynk device flash --file firmware.bin           # update firmware over Bluetooth (Edgent ESP-IDF)
+blynk device info HX78                           # firmware, chip, MACs of a unit in pairing mode
 blynk shipment deploy --file firmware.bin --devices 12345
 ```
 
