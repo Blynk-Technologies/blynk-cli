@@ -40,11 +40,13 @@ type Peripheral struct {
 
 // Info is the device's reply to {"t":"info"}.
 type Info struct {
-	Vendor string `json:"vendor"`
-	TmplID string `json:"tmpl_id"`
-	FwType string `json:"fw_type"`
-	FwVer  string `json:"fw_ver"`
-	Name   string `json:"name"`
+	Vendor string   `json:"vendor"`
+	TmplID string   `json:"tmpl_id"`
+	FwType string   `json:"fw_type"`
+	FwVer  string   `json:"fw_ver"`
+	Name   string   `json:"name"`
+	UID    string   `json:"uid,omitempty"`  // Edgent ESP-IDF ble_ota and later
+	Caps   []string `json:"caps,omitempty"` // e.g. live_status
 }
 
 // Dynamic reports whether the firmware is template-free: the app (and so
@@ -181,6 +183,43 @@ func (s *Session) Info(ctx context.Context) (*Info, error) {
 		return nil, fmt.Errorf("decode info: %w", err)
 	}
 	return &info, nil
+}
+
+// Interface is one {"t":"if"} entry of the device's reply to {"t":"ifs"}.
+// Which fields are set depends on the device and interface type.
+type Interface struct {
+	Name    string `json:"name"`             // wifi, eth or cell
+	MAC     string `json:"mac,omitempty"`    // wifi/eth
+	Status  string `json:"status,omitempty"` // Linux gateways: ready or unavailable
+	FiveGHz *int   `json:"5ghz,omitempty"`   // Edgent Wi-Fi: 1 if 5 GHz capable; nil if not reported
+	IMEI    string `json:"imei,omitempty"`   // cell
+	IMSI    string `json:"imsi,omitempty"`   // cell
+	ICCID   string `json:"iccid,omitempty"`  // cell
+}
+
+// Interfaces asks the device which network interfaces it has. The reply
+// is ifs_start, one "if" per interface, then ifs_end.
+func (s *Session) Interfaces(ctx context.Context) ([]Interface, error) {
+	if err := s.send(map[string]string{"t": "ifs"}); err != nil {
+		return nil, err
+	}
+	var ifs []Interface
+	var decodeErr error
+	_, err := s.await(ctx, func(m message) {
+		if m.kind() != "if" {
+			return
+		}
+		var i Interface
+		if err := json.Unmarshal(m.raw, &i); err != nil {
+			decodeErr = fmt.Errorf("decode if: %w", err)
+			return
+		}
+		ifs = append(ifs, i)
+	}, "ifs_end")
+	if err != nil {
+		return nil, err
+	}
+	return ifs, decodeErr
 }
 
 // Configure stages cfg on the device. Nothing is applied until Connect.

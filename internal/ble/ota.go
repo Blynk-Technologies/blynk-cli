@@ -36,7 +36,9 @@ type FirmwareInfo struct {
 	Build   string `json:"build"`
 	Target  string `json:"target"`
 	SDK     string `json:"SDK"`
-	MD5     string `json:"md5"` // of the running image
+	Part    int    `json:"part"` // size of the running app partition, bytes
+	App     int    `json:"app"`  // size of the running image, bytes
+	MD5     string `json:"md5"`  // of the running image
 }
 
 type otaInfo struct {

@@ -26,6 +26,7 @@ func init() {
 		deviceProvisionCmd(),
 		deviceScanCmd(),
 		deviceFlashCmd(),
+		deviceInfoCmd(),
 	)
 }
 

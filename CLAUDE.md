@@ -15,7 +15,7 @@ sessions.
 
 **`profile`/`auth`**, **`shipment`**, and now minimal **`device`** and
 **`user`** groups (`list`/`get` on both, plus `device provision`,
-`device flash` and `user invite` — see below). Everything else
+`device flash`, `device info` and `user invite` — see below). Everything else
 (org, template, tag, automation, webhook, provisioning, static-token,
 upload, oauth) is designed (see below) but not being implemented yet —
 don't scaffold those commands until asked.
@@ -364,6 +364,8 @@ blynk-cli/
     shipment.go           # shipment list/get/stop/delete/deploy
     device.go              # device list/get (minimal — online status + firmware version)
     device_provision.go    # device provision: create device + pair over BLE
+    device_flash.go        # device flash: firmware update over BLE
+    device_info.go         # device info: query a device over BLE (read-only)
     user.go                 # user list/get/invite (minimal)
     prompt.go             # masked secret prompt, y/N confirm
     picker.go              # profile switch's interactive fzf-style picker
@@ -639,6 +641,25 @@ core `.a`), placeholder template `TMPLbleOTAtst`.
   warning (could be a rollback, or a same-version image), not an error.
 - Possible follow-up, not built: `rework run --ble-firmware` to flash over
   BLE instead of waiting for Blynk Air, for units whose firmware has this.
+
+## `device info` — query a device over BLE (added 2026-12-06)
+
+```
+device info [ble-name] [--ble-name] [-o json]
+```
+
+Read-only: connects to a device in provisioning mode and asks `info`,
+`firmware` (Edgent `ble_ota` only — build date, chip, IDF version, image
+and partition size, image MD5) and `ifs` (interfaces: MACs; gateways add
+`status` ready/unavailable and cellular IMEI/ICCID). `info` is required;
+`firmware`/`ifs` are best effort with short waits (5 s / 10 s), since a
+device may just ignore a query it doesn't know. Progress goes to stderr
+so `-o json` is clean on stdout. Verified live on the HX78 test board
+(2026-12-06); its `uid` is a UUID, and its Wi-Fi MAC is reported
+lowercase. The advertisement itself carries only name, service UUID and
+TX power, so none of this can come from a plain `device scan` — a
+`scan --details` (connect to each device) was discussed but deferred:
+~15 s per device on Windows, serially.
 
 ## `user` command group (minimal — added 2026-09-13)
 
