@@ -17,6 +17,16 @@ import (
 	"strings"
 )
 
+// errLinkLost marks failures of the Bluetooth link itself, as opposed to
+// the device answering with an error; see LinkLost.
+var errLinkLost = errors.New("Bluetooth link lost")
+
+// LinkLost reports whether err means the device stopped responding or the
+// link failed (worth reconnecting), rather than the device refusing.
+func LinkLost(err error) bool {
+	return errors.Is(err, errLinkLost) || errors.Is(err, context.DeadlineExceeded)
+}
+
 // ErrUnsupported is returned by Scan/Dial in builds without a BLE transport.
 var ErrUnsupported = errors.New("BLE provisioning isn't available in this build (macOS binaries need cgo: build on a Mac with CGO_ENABLED=1)")
 
@@ -111,7 +121,10 @@ func (s *Session) send(v any) error {
 	if s.MTU > 0 && len(b) > s.MTU-3 {
 		return fmt.Errorf("message is %d bytes, more than fits in one BLE write (MTU %d)", len(b), s.MTU)
 	}
-	return s.write(b)
+	if err := s.write(b); err != nil {
+		return fmt.Errorf("%w: %v", errLinkLost, err)
+	}
+	return nil
 }
 
 func (s *Session) next(ctx context.Context) (message, error) {
@@ -121,7 +134,7 @@ func (s *Session) next(ctx context.Context) (message, error) {
 			return message{}, fmt.Errorf("waiting for the device: %w", ctx.Err())
 		case b, ok := <-s.in:
 			if !ok {
-				return message{}, errors.New("device disconnected")
+				return message{}, fmt.Errorf("%w: device disconnected", errLinkLost)
 			}
 			var fields map[string]any
 			if err := json.Unmarshal(b, &fields); err != nil {

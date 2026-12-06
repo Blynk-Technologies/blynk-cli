@@ -50,7 +50,7 @@ confirm the version it now runs (--no-verify skips that).`,
 			if err != nil {
 				return err
 			}
-			defer sess.Close()
+			defer func() { sess.Close() }()
 
 			infoCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			info, err := sess.Info(infoCtx)
@@ -71,9 +71,26 @@ confirm the version it now runs (--no-verify skips that).`,
 
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 			defer stop()
+			fmt.Println("Starting the update (the device erases its update partition first)...")
 			started := time.Now()
 			bar := newFlashProgress()
-			err = sess.Flash(ctx, image, compressed, bar.update)
+			for attempt := 1; ; attempt++ {
+				err = sess.Flash(ctx, image, compressed, bar.update)
+				if err == nil || !ble.LinkLost(err) || ctx.Err() != nil || attempt > flashReconnects {
+					break
+				}
+				// Usually the partition erase on a fresh start: the link
+				// drops but the device carries on, and resumes on reconnect.
+				bar.done()
+				fmt.Printf("Lost the device (%v); reconnecting to resume...\n", err)
+				sess.Close()
+				again, derr := redial(p, connectTimeout)
+				if derr != nil {
+					err = derr
+					break
+				}
+				sess = again
+			}
 			bar.done()
 			if err != nil {
 				return fmt.Errorf("%w\nrun the same command again to resume", err)
@@ -132,25 +149,45 @@ func scanOne(bleName string, scanTimeout time.Duration) (ble.Peripheral, error) 
 	return pickPeripheral(found, bleName, scanTimeout)
 }
 
+// flashReconnects is how many times device flash reconnects after losing
+// the link before giving up; each retry resumes, so they're cheap.
+const flashReconnects = 3
+
+// rescan waits up to timeout for p (same address) to advertise again.
+func rescan(p ble.Peripheral, timeout time.Duration) (ble.Peripheral, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	found, err := ble.Scan(ctx, p.Name, 2*time.Second, nil)
+	if err != nil {
+		return ble.Peripheral{}, err
+	}
+	for _, f := range found {
+		if f.Address == p.Address {
+			return f, nil
+		}
+	}
+	return ble.Peripheral{}, fmt.Errorf("%q didn't advertise again within %s", p.Name, timeout)
+}
+
+func redial(p ble.Peripheral, connectTimeout time.Duration) (*ble.Session, error) {
+	again, err := rescan(p, time.Minute)
+	if err != nil {
+		return nil, err
+	}
+	return ble.Dial(again, connectTimeout)
+}
+
 // verifyFlashed waits for the rebooted device to advertise again and
 // reports the version it now runs. Best effort: the update itself already
 // succeeded, so trouble here is a warning, not a failure.
 func verifyFlashed(p ble.Peripheral, connectTimeout time.Duration, oldVersion string) error {
 	fmt.Println("Waiting for the device to come back...")
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	found, err := ble.Scan(ctx, p.Name, 2*time.Second, nil)
-	cancel()
-	var again *ble.Peripheral
-	for i := range found {
-		if found[i].Address == p.Address {
-			again = &found[i]
-		}
-	}
-	if err != nil || again == nil {
+	again, err := rescan(p, time.Minute)
+	if err != nil {
 		fmt.Println("! The device didn't advertise again within 1m; check it by hand (it may have left provisioning mode)")
 		return nil
 	}
-	sess, err := ble.Dial(*again, connectTimeout)
+	sess, err := ble.Dial(again, connectTimeout)
 	if err != nil {
 		fmt.Printf("! Couldn't reconnect to confirm the version: %v\n", err)
 		return nil
@@ -195,5 +232,6 @@ func (b *flashProgress) update(done, total int) {
 func (b *flashProgress) done() {
 	if b.drawn {
 		fmt.Println()
+		b.drawn = false
 	}
 }
