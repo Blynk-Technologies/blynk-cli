@@ -5,7 +5,10 @@ A cross-platform (Windows/Mac/Linux) command-line client for the
 built for Blynk employees who work across many customer orgs/servers.
 
 Language: **Go** (Cobra for commands, Viper optional for config).
-Module: `github.com/anthony-blynk/blynk-cli`
+Module: `github.com/Blynk-Technologies/blynk-cli`
+(repo transferred from `anthony-blynk/blynk-cli` to the Blynk-Technologies
+org on 2026-12-06; GitHub redirects the old web, git and release URLs.
+The user has push but not admin on the org repo.)
 
 This file is read automatically by Claude Code at the start of a session in
 this repo — keep it updated as decisions change so context isn't lost between
@@ -813,7 +816,7 @@ rest of `user` beyond `list`/`get`/`invite` (`create`/`create-in-org`/
 
 - Go 1.26 on Windows (dev machine), targeting cross-compilation for
   Windows/Mac/Linux via `GOOS`/`GOARCH`.
-- Module: `github.com/anthony-blynk/blynk-cli`
+- Module: `github.com/Blynk-Technologies/blynk-cli`
 - VS Code with the official `golang.go` extension;
   `go.useLanguageServer: true`, `editor.formatOnSave: true`,
   `go.lintTool: staticcheck` set in `.vscode/settings.json`.

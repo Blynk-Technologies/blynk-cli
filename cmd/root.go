@@ -6,8 +6,8 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/anthony-blynk/blynk-cli/internal/api"
-	"github.com/anthony-blynk/blynk-cli/internal/config"
+	"github.com/Blynk-Technologies/blynk-cli/internal/api"
+	"github.com/Blynk-Technologies/blynk-cli/internal/config"
 	"github.com/spf13/cobra"
 )
 

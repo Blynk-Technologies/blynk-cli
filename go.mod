@@ -1,4 +1,4 @@
-module github.com/anthony-blynk/blynk-cli
+module github.com/Blynk-Technologies/blynk-cli
 
 go 1.26.0
 
