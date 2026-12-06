@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anthony-blynk/blynk-cli/internal/api"
+	"github.com/Blynk-Technologies/blynk-cli/internal/api"
 )
 
 func TestSplitDeviceTokens(t *testing.T) {

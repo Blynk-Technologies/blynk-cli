@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/anthony-blynk/blynk-cli/cmd"
+	"github.com/Blynk-Technologies/blynk-cli/cmd"
 )
 
 func main() {

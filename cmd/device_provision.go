@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anthony-blynk/blynk-cli/internal/api"
-	"github.com/anthony-blynk/blynk-cli/internal/ble"
-	"github.com/anthony-blynk/blynk-cli/internal/output"
+	"github.com/Blynk-Technologies/blynk-cli/internal/api"
+	"github.com/Blynk-Technologies/blynk-cli/internal/ble"
+	"github.com/Blynk-Technologies/blynk-cli/internal/output"
 	"github.com/spf13/cobra"
 )
 

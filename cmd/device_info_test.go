@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anthony-blynk/blynk-cli/internal/ble"
+	"github.com/Blynk-Technologies/blynk-cli/internal/ble"
 )
 
 func TestInterfaceLabel(t *testing.T) {

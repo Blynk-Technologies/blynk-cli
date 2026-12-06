@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/anthony-blynk/blynk-cli/internal/api"
+	"github.com/Blynk-Technologies/blynk-cli/internal/api"
 )
 
 // EnsureToken returns a valid bearer token for the resolved profile,

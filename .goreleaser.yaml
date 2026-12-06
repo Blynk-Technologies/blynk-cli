@@ -24,9 +24,9 @@ builds:
       - arm64
     ldflags:
       - -s -w
-      - -X github.com/anthony-blynk/blynk-cli/cmd.Version={{ .Version }}
-      - -X github.com/anthony-blynk/blynk-cli/cmd.Commit={{ .ShortCommit }}
-      - -X github.com/anthony-blynk/blynk-cli/cmd.Date={{ .Date }}
+      - -X github.com/Blynk-Technologies/blynk-cli/cmd.Version={{ .Version }}
+      - -X github.com/Blynk-Technologies/blynk-cli/cmd.Commit={{ .ShortCommit }}
+      - -X github.com/Blynk-Technologies/blynk-cli/cmd.Date={{ .Date }}
 
   - id: blynk-darwin
     binary: blynk
@@ -40,9 +40,9 @@ builds:
       - arm64
     ldflags:
       - -s -w
-      - -X github.com/anthony-blynk/blynk-cli/cmd.Version={{ .Version }}
-      - -X github.com/anthony-blynk/blynk-cli/cmd.Commit={{ .ShortCommit }}
-      - -X github.com/anthony-blynk/blynk-cli/cmd.Date={{ .Date }}
+      - -X github.com/Blynk-Technologies/blynk-cli/cmd.Version={{ .Version }}
+      - -X github.com/Blynk-Technologies/blynk-cli/cmd.Commit={{ .ShortCommit }}
+      - -X github.com/Blynk-Technologies/blynk-cli/cmd.Date={{ .Date }}
 
 archives:
   - id: default
@@ -62,5 +62,5 @@ changelog:
 
 release:
   github:
-    owner: anthony-blynk
+    owner: Blynk-Technologies
     name: blynk-cli
