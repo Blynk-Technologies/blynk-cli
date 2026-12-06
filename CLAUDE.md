@@ -417,7 +417,8 @@ is built.
 - `internal/ble`: the provisioning protocol against a fake device, using the
   real EG5120 exchange as replies (set_fail/net_fail, MTU limit, timeouts);
   Bluetooth OTA against `fakeOTADevice` in `ota_test.go`, which mirrors
-  `provisioning_ota.c`'s block/CRC/resume logic (not yet a real capture).
+  `provisioning_ota.c`'s block/CRC/resume logic (protocol since confirmed
+  live on an ESP32-C3, 2026-12-06).
   The radio itself can only be tested by hand.
 - `cmd`: pure logic (device-token parsing, auto-naming, byte formatting,
   `--wait` stage inference) plus a mocked-HTTP-server test of
@@ -592,8 +593,26 @@ Plays the Blynk app's side of Edgent ESP-IDF's Bluetooth OTA (branch
 `ble_ota` of `C:\Blynk\Edgent-ESP-IDF-internal`, Vasyl, 2026-12-02 — **not
 merged to main yet, so the protocol may still change**; the reference is
 `provisioning_ota.c`). Protocol is in `internal/ble/ota.go`'s header
-comment. Needs no profile or server. **Not yet run against real hardware**
-— the fake device was written from the firmware source.
+comment. Needs no profile or server.
+
+**Verified live 2026-12-06** on an ESP32-C3 (the old HX78 board, on
+COM28 of the user's laptop) from Windows: 0.0.1 ↔ 0.0.2 repeatedly,
+SHA-256 verified on the device, reboot and version confirmed. A 1.4 MiB
+plain `.bin` takes ~75 s (~20 KB/s); no block resends seen. Test images:
+`C:\Blynk\ble-ota-test-fw\` — built from `ble_ota` with ESP-IDF **v5.5.4**
+(the branch's `idf_component.yml` allows only 5.4.4–6.0.1; activate it with
+`C:\Espressif\tools\Microsoft.v5.5.4.PowerShell_profile.ps1`, not
+`export.ps1`), `-DEDGENT_DEV_MODE=ON` (the internal repo ships no prebuilt
+core `.a`), placeholder template `TMPLbleOTAtst`.
+- **A fresh `ota_start` drops the Bluetooth link**: the firmware calls
+  `esp_ota_begin(..., OTA_SIZE_UNKNOWN)`, which erases the whole 1.7 MB
+  update partition before replying; the device carries on and the update
+  is started, but the reply is lost. `device flash` treats a timeout or
+  disconnect as `ble.LinkLost` and reconnects (up to 3 times), and the
+  retry resumes at once, so it still finishes in one command (~30 s
+  extra). The real fix is firmware-side: `OTA_WITH_SEQUENTIAL_WRITES`
+  erases sector by sector as data arrives — suggested to the user for
+  Vasyl. Device refusals (`*_fail`) are never retried.
 - Only works while the device is in provisioning mode (WAIT_CONFIG): that's
   the only time the firmware runs the BLE service. Not a way to update
   units already online in the field.

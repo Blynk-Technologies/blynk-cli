@@ -117,7 +117,11 @@ func (s *Session) Flash(ctx context.Context, image []byte, compressed bool, prog
 		if err := s.send(msg); err != nil {
 			return err
 		}
-		_, err := s.awaitWithin(ctx, 10*time.Second, "ota_start_ok")
+		// A fresh start erases the whole update partition before the
+		// device replies. On an ESP32-C3 (2026-12-06) the link didn't
+		// survive that, so a timeout here is usual on a first attempt:
+		// the caller reconnects and the retry resumes at once.
+		_, err := s.awaitWithin(ctx, 30*time.Second, "ota_start_ok")
 		return err
 	}
 	err = start(offset)
@@ -164,7 +168,7 @@ func (s *Session) sendBlock(ctx context.Context, offset int, block []byte, chunk
 	for range blockAttempts {
 		for i := 0; i < len(block); i += chunk {
 			if err := s.writeRaw(block[i:min(i+chunk, len(block))]); err != nil {
-				return fmt.Errorf("write data: %w", err)
+				return fmt.Errorf("%w: write data: %v", errLinkLost, err)
 			}
 		}
 		if err := s.send(apply); err != nil {

@@ -29,6 +29,7 @@ type fakeOTADevice struct {
 
 	corruptChunks int  // drop this many raw chunks (as a lossy link would)
 	failFinish    bool // report a digest mismatch on ota_finish
+	dropStartOK   bool // start the update but lose the reply, as when the erase drops the link
 	chunkSizes    []int
 	starts        []map[string]any
 }
@@ -92,6 +93,10 @@ func (f *fakeOTADevice) handle(m map[string]any) {
 			f.running, f.sha, f.size, f.received = true, sha, size, nil
 		}
 		f.pending = nil
+		if f.dropStartOK {
+			f.dropStartOK = false
+			return
+		}
 		f.reply(`{"t":"ota_start_ok"}`)
 	case "ota_block_apply":
 		offset := int(m["offset"].(float64))
@@ -252,5 +257,36 @@ func TestFirmware(t *testing.T) {
 	fw, err := s.Firmware(ctx(t))
 	if err != nil || fw.Version != "1.0.6" || fw.Target != "esp32s3" {
 		t.Fatalf("fw=%+v err=%v", fw, err)
+	}
+}
+
+// Seen on an ESP32-C3 (2026-12-06): the erase on a fresh ota_start drops
+// the link, so the reply never arrives, but the device has started the
+// update; reconnecting and calling Flash again resumes it at once.
+func TestFlashLostStartReplyIsLinkLostAndRetryResumes(t *testing.T) {
+	s, f := newFakeOTASession(t)
+	f.dropStartOK = true
+	image := testImage(900)
+
+	err := s.Flash(ctx(t), image, false, nil)
+	if !LinkLost(err) {
+		t.Fatalf("err = %v, want one LinkLost recognises", err)
+	}
+	if err := s.Flash(ctx(t), image, false, nil); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if len(f.starts) != 2 || f.starts[1]["offset"].(float64) != 0 {
+		t.Errorf("starts = %v, want the retry to resume the started update", f.starts)
+	}
+	if !bytes.Equal(f.received, image) {
+		t.Fatal("image didn't arrive intact after the retry")
+	}
+}
+
+func TestDeviceRefusalIsNotLinkLost(t *testing.T) {
+	s, f := newFakeOTASession(t)
+	f.failFinish = true
+	if err := s.Flash(ctx(t), testImage(500), false, nil); err == nil || LinkLost(err) {
+		t.Fatalf("err = %v, want a refusal LinkLost rejects", err)
 	}
 }
