@@ -176,3 +176,45 @@ func TestInviteUserOmitsZeroOrgID(t *testing.T) {
 		t.Fatalf("InviteUser: %v", err)
 	}
 }
+
+func TestSetUserDevMode(t *testing.T) {
+	client := mockAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut {
+			t.Errorf("method = %s, want PUT", r.Method)
+		}
+		if got, want := r.URL.Path, "/api/v1/organization/users/dev-mode"; got != want {
+			t.Errorf("path = %q, want %q", got, want)
+		}
+		q := r.URL.Query()
+		if q.Get("userId") != "42" || q.Get("isDev") != "true" {
+			t.Errorf("query = %v, want userId=42 isDev=true", q)
+		}
+		if r.ContentLength > 0 {
+			t.Errorf("unexpected request body (%d bytes)", r.ContentLength)
+		}
+		w.Write([]byte(`{"id":42,"name":"Dev","email":"dev@example.com","isDev":true}`))
+	})
+
+	u, err := client.SetUserDevMode(42, true)
+	if err != nil {
+		t.Fatalf("SetUserDevMode: %v", err)
+	}
+	if u.ID != 42 || !u.IsDev {
+		t.Errorf("UserDetails = %+v", u)
+	}
+}
+
+func TestSetUserDevModeRejected(t *testing.T) {
+	client := mockAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":{"message":"Developer mode is available only for root organization users"}}`))
+	})
+
+	_, err := client.SetUserDevMode(42, true)
+	if err == nil {
+		t.Fatal("SetUserDevMode: want error")
+	}
+	if got := HTTPStatus(err); got != http.StatusBadRequest {
+		t.Errorf("HTTPStatus = %d, want 400", got)
+	}
+}

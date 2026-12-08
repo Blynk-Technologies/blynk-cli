@@ -5,6 +5,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -151,4 +152,14 @@ func (c *Client) do(method, path string, query url.Values, body, out any) error 
 		}
 	}
 	return nil
+}
+
+// HTTPStatus returns the HTTP status code of a failed API call, or 0 if err
+// isn't an API error response.
+func HTTPStatus(err error) int {
+	var e *apiError
+	if errors.As(err, &e) {
+		return e.StatusCode
+	}
+	return 0
 }
