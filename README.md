@@ -7,7 +7,7 @@ for Blynk employees working across many customer orgs/servers.
 
 Binaries for Windows, macOS, and Linux (amd64 + arm64) are published on the
 [latest release](https://github.com/Blynk-Technologies/blynk-cli/releases/latest).
-The commands below install `v1.0.0` specifically — check the releases page
+The commands below install `v1.1.0` specifically — check the releases page
 for a newer version and swap it into the URL if one exists.
 
 ### Linux / Raspberry Pi
@@ -21,7 +21,7 @@ uname -m
 `aarch64` → arm64 (e.g. a 64-bit Raspberry Pi OS on a Pi 4/5); `x86_64` → amd64.
 
 ```bash
-curl -L https://github.com/Blynk-Technologies/blynk-cli/releases/download/v1.0.0/blynk-cli_1.0.0_linux_arm64.zip -o /tmp/blynk.zip \
+curl -L https://github.com/Blynk-Technologies/blynk-cli/releases/download/v1.1.0/blynk-cli_1.1.0_linux_arm64.zip -o /tmp/blynk.zip \
   && unzip -o /tmp/blynk.zip -d /tmp/blynk-cli \
   && sudo install -m 755 /tmp/blynk-cli/blynk /usr/local/bin/blynk \
   && blynk --version
@@ -38,7 +38,7 @@ uname -m
 ```
 
 ```bash
-curl -L https://github.com/Blynk-Technologies/blynk-cli/releases/download/v1.0.0/blynk-cli_1.0.0_darwin_arm64.zip -o /tmp/blynk.zip \
+curl -L https://github.com/Blynk-Technologies/blynk-cli/releases/download/v1.1.0/blynk-cli_1.1.0_darwin_arm64.zip -o /tmp/blynk.zip \
   && unzip -o /tmp/blynk.zip -d /tmp/blynk-cli \
   && sudo install -m 755 /tmp/blynk-cli/blynk /usr/local/bin/blynk \
   && blynk --version
@@ -49,7 +49,7 @@ curl -L https://github.com/Blynk-Technologies/blynk-cli/releases/download/v1.0.0
 ### Windows (PowerShell)
 
 ```powershell
-Invoke-WebRequest -Uri "https://github.com/Blynk-Technologies/blynk-cli/releases/download/v1.0.0/blynk-cli_1.0.0_windows_amd64.zip" -OutFile "$env:TEMP\blynk.zip"
+Invoke-WebRequest -Uri "https://github.com/Blynk-Technologies/blynk-cli/releases/download/v1.1.0/blynk-cli_1.1.0_windows_amd64.zip" -OutFile "$env:TEMP\blynk.zip"
 Expand-Archive -Path "$env:TEMP\blynk.zip" -DestinationPath "$env:LOCALAPPDATA\blynk-cli" -Force
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if ($userPath -notlike "*blynk-cli*") {
@@ -85,7 +85,7 @@ Go to **Developer Zone → OAuth 2.0**. Open an existing entry, or click
 | `device provision` | Devices (create), Templates (read) |
 | `rework run` | Devices (create, delete, control), Templates (read) |
 | `shipment …` | Shipments; `deploy` also Devices + Templates (read) |
-| `user …` | Users |
+| `user …` | Users; `dev-mode` also "Change developer mode" |
 | `device flash`, `device scan` | none (no server involved) |
 
 **2. Add the profile**
@@ -138,6 +138,7 @@ blynk device provision                           # pair over Bluetooth, no phone
 blynk device flash --file firmware.bin           # update firmware over Bluetooth (Edgent ESP-IDF)
 blynk device info HX78                           # firmware, chip, MACs of a unit in pairing mode
 blynk shipment deploy --file firmware.bin --devices 12345
+blynk user dev-mode jane@acme.com --on            # turn developer mode on/off for a user
 ```
 
 `device provision` and `device flash` need Bluetooth on the machine. Release binaries support

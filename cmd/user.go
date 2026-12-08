@@ -14,7 +14,7 @@ import (
 
 var userCmd = &cobra.Command{
 	Use:   "user",
-	Short: "Inspect and invite users",
+	Short: "Inspect, invite and manage users",
 }
 
 func init() {
@@ -23,6 +23,7 @@ func init() {
 		userListCmd(),
 		userGetCmd(),
 		userInviteCmd(),
+		userDevModeCmd(),
 	)
 }
 
@@ -165,6 +166,69 @@ func userInviteCmd() *cobra.Command {
 	cmd.Flags().StringVar(&name, "name", "", "Name for the invited user (required)")
 	cmd.Flags().Int32Var(&roleID, "role-id", 0, "Role ID to assign (required — no lookup-by-name is available, see CLAUDE.md)")
 	cmd.Flags().StringVar(&locale, "locale", "", "Locale for the invite (optional)")
+	return cmd
+}
+
+func userDevModeCmd() *cobra.Command {
+	var idFlag string
+	var on, off bool
+
+	var cmd *cobra.Command
+	cmd = &cobra.Command{
+		Use:   "dev-mode [id] --on|--off",
+		Short: "Turn developer mode on or off for a user",
+		Long: `Turns developer mode on or off for a user. Developer mode can only be
+turned on for users of the root organization; turning it off always works.
+You can't change it for a user with more permissions than your own.
+
+Needs the "Change developer mode" permission (and Users view/edit) on the
+OAuth client.`,
+		Example: `  blynk user dev-mode jane@acme.com --on
+  blynk user dev-mode 12345 --off -y`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			if on == off {
+				return fmt.Errorf("give exactly one of --on or --off")
+			}
+			idFlag, err := resolveIdentifier(args, cmd.Flags().Changed("id"), idFlag, "id")
+			if err != nil {
+				return err
+			}
+
+			client, err := requireClient()
+			if err != nil {
+				return err
+			}
+			u, err := resolveUserToken(client, idFlag)
+			if err != nil {
+				return fmt.Errorf("resolve user %q: %w", idFlag, err)
+			}
+			state := map[bool]string{true: "on", false: "off"}[on]
+			if u.IsDev == on {
+				fmt.Printf("Developer mode is already %s for %s <%s>.\n", state, u.Name, u.Email)
+				return nil
+			}
+
+			if !confirm(fmt.Sprintf("Turn developer mode %s for %s <%s> (id %d)?", state, u.Name, u.Email, u.ID)) {
+				fmt.Println("Cancelled.")
+				return nil
+			}
+
+			d, err := client.SetUserDevMode(u.ID, on)
+			if err != nil {
+				if on && api.HTTPStatus(err) == 400 {
+					return fmt.Errorf("%w\n(developer mode can only be turned on for users of the root organization)", err)
+				}
+				return err
+			}
+			fmt.Printf("✓ Developer mode %s for %s <%s>\n", map[bool]string{true: "on", false: "off"}[d.IsDev], d.Name, d.Email)
+			return nil
+		},
+	}
+
+	cmd.Flags().StringVar(&idFlag, "id", "", "User ID, name, or email")
+	cmd.Flags().BoolVar(&on, "on", false, "Turn developer mode on")
+	cmd.Flags().BoolVar(&off, "off", false, "Turn developer mode off")
 	return cmd
 }
 

@@ -98,3 +98,20 @@ func (c *Client) InviteUser(req InviteUserRequest) (*UserDetails, error) {
 	}
 	return &u, nil
 }
+
+// SetUserDevMode calls PUT /api/v1/organization/users/dev-mode (query
+// params only, no body). The server only lets developer mode be enabled
+// for users of the root organization (400 otherwise); disabling is always
+// allowed. Needs the "Change developer mode" permission on top of the
+// view/edit users ones.
+func (c *Client) SetUserDevMode(userID int64, isDev bool) (*UserDetails, error) {
+	q := url.Values{
+		"userId": {strconv.FormatInt(userID, 10)},
+		"isDev":  {strconv.FormatBool(isDev)},
+	}
+	var u UserDetails
+	if err := c.Put("/api/v1/organization/users/dev-mode", q, nil, &u); err != nil {
+		return nil, err
+	}
+	return &u, nil
+}

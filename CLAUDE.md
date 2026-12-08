@@ -18,7 +18,7 @@ sessions.
 
 **`profile`/`auth`**, **`shipment`**, and now minimal **`device`** and
 **`user`** groups (`list`/`get` on both, plus `device provision`,
-`device flash`, `device info` and `user invite` — see below). Everything else
+`device flash`, `device info`, `user invite` and `user dev-mode` — see below). Everything else
 (org, template, tag, automation, webhook, provisioning, static-token,
 upload, oauth) is designed (see below) but not being implemented yet —
 don't scaffold those commands until asked.
@@ -674,6 +674,7 @@ same day once the user asked for it directly. `create`/`create-in-org`/
 user list    [--include-sub-org-users] [--page] [--size] [--all]
 user get      <id-or-name-or-email>
 user invite    --email --name --role-id [--org-id] [--locale] [-y/--yes]
+user dev-mode  <id-or-name-or-email> --on|--off [-y/--yes]
 ```
 
 Verified against the live docs before implementing:
@@ -708,6 +709,16 @@ either — the caller has to already know it.
 different/riskier operation than invite, which needs no password) and
 `PUT /users/role` (change an existing user's role). Same
 confirmation-prompt care applies if building these.
+
+**`user dev-mode`** (added 2026-12-08): `PUT /api/v1/organization/users/
+dev-mode?userId=&isDev=` (query params only, no body, returns
+`UserDetails`). Needs `ORG_VIEW_USERS`, `ORG_EDIT_USERS` and
+`CHANGE_DEV_MODE` ("Change developer mode" in the console). Per the docs
+the server only allows turning it **on** for root-org users (400
+otherwise; the CLI adds that hint on a 400) and refuses changes to users
+with higher permissions than the caller; turning it off always works.
+Skips the call if the user is already in the requested state; confirmation
+prompt otherwise. Verified live by the user 2026-12-08.
 
 ## `rework` command group — factory OTA rework-station automation (added 2026-12-03)
 
@@ -809,7 +820,7 @@ Full command-tree sketch exists for: `org`, `datastream`, `template`
 (+ nested `datastream`/`event`/`metafield`), `tag`, `automation`, `webhook`,
 `provision`/`static-token`, `upload`, `oauth`, the rest of `device` beyond
 `list`/`get` (create/edit/delete/datastream/tag-assignment/etc.), and the
-rest of `user` beyond `list`/`get`/`invite` (`create`/`create-in-org`/
+rest of `user` beyond `list`/`get`/`invite`/`dev-mode` (`create`/`create-in-org`/
 `role update`). Ask before scaffolding these.
 
 ## Environment
