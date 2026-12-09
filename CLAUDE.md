@@ -734,7 +734,7 @@ unit's config so it ships clean, repackage.
 
 ```
 blynk rework run --template <id|TMPL id|name> --target-version <fw version> \
-  [--wifi-ssid] [--wifi-pass] [--concurrency 8] [--name-prefix Rework] \
+  [--wifi-ssid] [--wifi-pass] [--concurrency 10] [--name-prefix Rework] \
   [--ble-name] [--scan-interval 3s] [--connect-timeout 30s] \
   [--online-timeout 1m] [--ota-timeout 15m] [--keep-devices] \
   [--terminal-datastream Terminal] [--skip-wipe]
@@ -754,7 +754,7 @@ Connect) is always serialized by a station-wide `bleMu` mutex**, regardless
 of `--concurrency`, since most host BLE stacks can't reliably run several
 central connection attempts at once. That pairing step is brief; the slow
 part (waiting for OTA) doesn't touch the radio at all, so raising
-`--concurrency` well above 1 is safe and is the default (8).
+`--concurrency` well above 1 is safe and is the default (10; was 8 until v1.2.0).
 
 **No per-device OTA status in the Platform API** (same gap as `shipment
 deploy --wait`, see above, and the subject of the Dash issue filed for
