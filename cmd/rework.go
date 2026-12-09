@@ -122,7 +122,7 @@ says what to do by hand (usually "blynk device provision --device <id>").
 	cmd.Flags().StringVar(&wifiPass, "wifi-pass", "", "Wi-Fi password (prompted for if --wifi-ssid is set and this isn't)")
 	cmd.Flags().StringVar(&namePrefix, "name-prefix", "Rework", "Prefix for the temporary device name created per unit")
 	cmd.Flags().StringVar(&bleName, "ble-name", "", "Only handle devices whose advertised name contains this")
-	cmd.Flags().IntVar(&concurrency, "concurrency", 8, "Max number of units mid-rework (online/waiting for OTA) at once")
+	cmd.Flags().IntVar(&concurrency, "concurrency", 10, "Max number of units mid-rework (online/waiting for OTA) at once")
 	cmd.Flags().DurationVar(&scanInterval, "scan-interval", 3*time.Second, "How often to look for newly-plugged-in units")
 	cmd.Flags().DurationVar(&connectTimeout, "connect-timeout", 30*time.Second, "How long to wait for the Bluetooth link (Windows can take ~15s)")
 	cmd.Flags().DurationVar(&onlineTimeout, "online-timeout", time.Minute, "How long to wait for a unit to show online in Blynk after pairing")
