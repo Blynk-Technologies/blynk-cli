@@ -773,13 +773,22 @@ subsystem already ships today, wired to a per-template datastream (named
 writing the string `"config erase"` to it runs the already-registered
 `console_cmd_config`'s erase branch (`edgent_configstore_erase()`), and
 `"reboot"` restarts the unit back into `WAIT_CONFIG` (out-of-box) state.
-`reworkStation.wipeConfig` sends both, 2s apart, over a normal Platform API
+`reworkStation.wipeConfig` sends these 2s apart, over a normal Platform API
 datastream write — no BLE reconnect, no firmware change. This also means
 the unit's existing WAIT_CONFIG LED pattern (already distinct from
 CONNECTED) may already be a usable "safe to unplug" signal on its own,
 without the separate rework-complete LED flash originally discussed with
 Vasyl — worth confirming on a real unit before deciding that flash is still
 needed.
+- **`config_reset_all` (ForkFarms firmware 1.0.9+, Vasyl, 2026-12-16)**:
+  `config erase` only clears Edgent's own config store, not the product's
+  saved schedule/light state (`settings.c`'s "app" NVS namespace), so a
+  unit reworked during dark hours would boot for the next customer still
+  dark. The wipe now sends `config erase`, then `config_reset_all`, then
+  `reboot`. `config erase` stays first because firmware before 1.0.9
+  doesn't know `config_reset_all`; without it those units
+  would ship with factory Wi-Fi creds and a dead token still on them.
+  Untested on a real unit as of 2026-12-16.
 - Added `internal/api/datastreams.go`: `ListDeviceDatastreams` (`GET
   /api/v2/organization/device/datastreams`, used once per template to
   resolve "Terminal"'s numeric `dataStreamId` — cached in
