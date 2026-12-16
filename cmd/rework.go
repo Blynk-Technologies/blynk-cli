@@ -128,7 +128,7 @@ says what to do by hand (usually "blynk device provision --device <id>").
 	cmd.Flags().DurationVar(&onlineTimeout, "online-timeout", time.Minute, "How long to wait for a unit to show online in Blynk after pairing")
 	cmd.Flags().DurationVar(&otaTimeout, "ota-timeout", 15*time.Minute, "How long to wait for a unit to report --target-version")
 	cmd.Flags().BoolVar(&keepDevices, "keep-devices", false, "Don't delete the Blynk device record after a successful run (debugging)")
-	cmd.Flags().StringVar(&terminalDS, "terminal-datastream", "Terminal", "Label of the datastream wired to the device's console (used to send 'config erase'/'reboot')")
+	cmd.Flags().StringVar(&terminalDS, "terminal-datastream", "Terminal", "Label of the datastream wired to the device's console (used to send 'config_reset_all'/'reboot')")
 	cmd.Flags().BoolVar(&skipWipe, "skip-wipe", false, "Don't erase the unit's config before deleting it (for templates without a console datastream yet)")
 	return cmd
 }
@@ -307,7 +307,7 @@ func (st *reworkStation) process(ctx context.Context, p ble.Peripheral) {
 			fail(fmt.Errorf("device %d: wipe config (device left in place, not deleted — fix and retry before shipping): %w", d.ID, err), false)
 			return
 		}
-		logf("config erased, rebooting back to out-of-box state")
+		logf("config reset, rebooting back to out-of-box state")
 	}
 
 	if !st.keepDevices {
@@ -321,20 +321,24 @@ func (st *reworkStation) process(ctx context.Context, p ble.Peripheral) {
 	fmt.Printf("[%s] ✓ done — safe to unplug and repackage\a\n", label)
 }
 
-// wipeConfig sends "config erase" then "reboot" over the device's console
-// datastream (Vasyl, 2026-12-03: already shipped in Edgent's console
-// subsystem, no firmware change needed) so the unit comes back up in
-// WAIT_CONFIG — no factory Wi-Fi creds or soon-to-be-revoked token left on
-// it, and no BLE reconnect needed to do it.
+// wipeConfig sends "config_reset_all" then "reboot" over the device's
+// console datastream so the unit comes back up in WAIT_CONFIG — no factory
+// Wi-Fi creds or soon-to-be-revoked token left on it, and no BLE reconnect
+// needed to do it. "config_reset_all" (Vasyl, 1.0.9, 2026-12-16) replaces
+// Edgent's own "config erase": that only ever cleared Edgent's own config
+// store, never the product's own saved schedule/light state (settings.c's
+// "app" NVS namespace) — a device reworked during dark hours would boot up
+// for the next customer still dark until its next scheduled "on". The new
+// command clears both in one step.
 func (st *reworkStation) wipeConfig(deviceID int64, logf func(string, ...any)) error {
 	dsID, err := st.resolveTerminalDatastream(deviceID)
 	if err != nil {
 		return fmt.Errorf("resolve %q datastream: %w", st.terminalDS, err)
 	}
-	if err := st.client.UpdateDeviceDatastream(deviceID, dsID, "config erase"); err != nil {
-		return fmt.Errorf("send 'config erase': %w", err)
+	if err := st.client.UpdateDeviceDatastream(deviceID, dsID, "config_reset_all"); err != nil {
+		return fmt.Errorf("send 'config_reset_all': %w", err)
 	}
-	logf("sent 'config erase'")
+	logf("sent 'config_reset_all'")
 	time.Sleep(2 * time.Second) // let the console process it before rebooting
 	if err := st.client.UpdateDeviceDatastream(deviceID, dsID, "reboot"); err != nil {
 		return fmt.Errorf("send 'reboot': %w", err)
