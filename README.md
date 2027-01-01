@@ -7,7 +7,7 @@ for Blynk employees working across many customer orgs/servers.
 
 Binaries for Windows, macOS, and Linux (amd64 + arm64) are published on the
 [latest release](https://github.com/Blynk-Technologies/blynk-cli/releases/latest).
-The commands below install `v1.2.1` specifically — check the releases page
+The commands below install `v1.3.0` specifically — check the releases page
 for a newer version and swap it into the URL if one exists.
 
 ### Linux / Raspberry Pi
@@ -21,7 +21,7 @@ uname -m
 `aarch64` → arm64 (e.g. a 64-bit Raspberry Pi OS on a Pi 4/5); `x86_64` → amd64.
 
 ```bash
-curl -L https://github.com/Blynk-Technologies/blynk-cli/releases/download/v1.2.1/blynk-cli_1.2.1_linux_arm64.zip -o /tmp/blynk.zip \
+curl -L https://github.com/Blynk-Technologies/blynk-cli/releases/download/v1.3.0/blynk-cli_1.3.0_linux_arm64.zip -o /tmp/blynk.zip \
   && unzip -o /tmp/blynk.zip -d /tmp/blynk-cli \
   && sudo install -m 755 /tmp/blynk-cli/blynk /usr/local/bin/blynk \
   && blynk --version
@@ -38,7 +38,7 @@ uname -m
 ```
 
 ```bash
-curl -L https://github.com/Blynk-Technologies/blynk-cli/releases/download/v1.2.1/blynk-cli_1.2.1_darwin_arm64.zip -o /tmp/blynk.zip \
+curl -L https://github.com/Blynk-Technologies/blynk-cli/releases/download/v1.3.0/blynk-cli_1.3.0_darwin_arm64.zip -o /tmp/blynk.zip \
   && unzip -o /tmp/blynk.zip -d /tmp/blynk-cli \
   && sudo install -m 755 /tmp/blynk-cli/blynk /usr/local/bin/blynk \
   && blynk --version
@@ -49,7 +49,7 @@ curl -L https://github.com/Blynk-Technologies/blynk-cli/releases/download/v1.2.1
 ### Windows (PowerShell)
 
 ```powershell
-Invoke-WebRequest -Uri "https://github.com/Blynk-Technologies/blynk-cli/releases/download/v1.2.1/blynk-cli_1.2.1_windows_amd64.zip" -OutFile "$env:TEMP\blynk.zip"
+Invoke-WebRequest -Uri "https://github.com/Blynk-Technologies/blynk-cli/releases/download/v1.3.0/blynk-cli_1.3.0_windows_amd64.zip" -OutFile "$env:TEMP\blynk.zip"
 Expand-Archive -Path "$env:TEMP\blynk.zip" -DestinationPath "$env:LOCALAPPDATA\blynk-cli" -Force
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if ($userPath -notlike "*blynk-cli*") {
@@ -86,7 +86,7 @@ Go to **Developer Zone → OAuth 2.0**. Open an existing entry, or click
 | `rework run` | Devices (create, delete, control), Templates (read) |
 | `shipment …` | Shipments; `deploy` also Devices + Templates (read) |
 | `user …` | Users; `dev-mode` also "Change developer mode" |
-| `device flash`, `device scan` | none (no server involved) |
+| `device flash`, `device scan`, `wifi …` | none (no server involved) |
 
 **2. Add the profile**
 
@@ -140,6 +140,22 @@ blynk device info HX78                           # firmware, chip, MACs of a uni
 blynk shipment deploy --file firmware.bin --devices 12345
 blynk user dev-mode jane@acme.com --on            # turn developer mode on/off for a user
 ```
+
+### Save Wi-Fi networks for provisioning
+
+Save the networks your devices join once, and `device provision` hands the
+password over itself, without a prompt:
+
+```bash
+blynk wifi add "Office"                   # asks for the password with hidden input
+blynk wifi list                           # passwords hidden; --reveal shows them
+blynk device provision --template "LED Demo"   # a Wi-Fi-only board joins the strongest saved network it can see
+```
+
+`--wifi-ssid` still picks a network explicitly (for `rework run` too), and
+uses the saved password. Saved networks live in the same
+`~/.blynk/config.yaml` as the profiles. In CI, `BLYNK_WIFI_PASS` supplies
+the password instead.
 
 `device provision` and `device flash` need Bluetooth on the machine. Release binaries support
 it on Windows, macOS and Linux (BlueZ). A macOS binary you build yourself

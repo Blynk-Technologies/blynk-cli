@@ -33,10 +33,20 @@ func (p Profile) IsStaticToken() bool {
 	return p.Token != "" && p.ClientID == ""
 }
 
+// WiFiNetwork is a saved Wi-Fi network that device provisioning can hand to
+// a device. It's a struct rather than a bare password so a secret store
+// (OS keychain) can be added per network later, as for profiles.
+type WiFiNetwork struct {
+	Password string `yaml:"password,omitempty" json:"-"` // empty for an open network
+}
+
 // Config is the on-disk shape of ~/.blynk/config.yaml.
 type Config struct {
 	CurrentProfile string             `yaml:"current_profile,omitempty"`
 	Profiles       map[string]Profile `yaml:"profiles"`
+	// WiFi is keyed by SSID. Global rather than per profile: which network
+	// a device can join depends on where it is, not whose org it's in.
+	WiFi map[string]WiFiNetwork `yaml:"wifi,omitempty"`
 
 	// path this config was loaded from/will be saved to; not serialized.
 	path string `yaml:"-"`
@@ -144,6 +154,38 @@ func (c *Config) Names() []string {
 	names := make([]string, 0, len(c.Profiles))
 	for name := range c.Profiles {
 		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// SetWiFi saves or replaces a Wi-Fi network.
+func (c *Config) SetWiFi(ssid string, n WiFiNetwork) {
+	if c.WiFi == nil {
+		c.WiFi = map[string]WiFiNetwork{}
+	}
+	c.WiFi[ssid] = n
+}
+
+// GetWiFi returns a saved network. SSIDs match exactly (they're
+// case-sensitive, and go to the device as-is).
+func (c *Config) GetWiFi(ssid string) (WiFiNetwork, bool) {
+	n, ok := c.WiFi[ssid]
+	return n, ok
+}
+
+// RemoveWiFi deletes a saved network, reporting whether it existed.
+func (c *Config) RemoveWiFi(ssid string) bool {
+	_, ok := c.WiFi[ssid]
+	delete(c.WiFi, ssid)
+	return ok
+}
+
+// WiFiNames returns all saved SSIDs, sorted.
+func (c *Config) WiFiNames() []string {
+	names := make([]string, 0, len(c.WiFi))
+	for ssid := range c.WiFi {
+		names = append(names, ssid)
 	}
 	sort.Strings(names)
 	return names
