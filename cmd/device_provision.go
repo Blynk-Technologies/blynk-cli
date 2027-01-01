@@ -35,7 +35,10 @@ it automatically; template-free (DYNAMIC) firmware gets a template picker.
   blynk device provision --template "Modbus Gateway"
   blynk device provision --template TMPL4TuK3CZDs --ble-name F8XQ --name "Pump room gateway"
   blynk device provision --device 576285          # retry / re-pair an existing device
-  blynk device provision --template "T-Vending" --wifi-ssid MyNet   # ESP32: prompts for the password`,
+  blynk device provision --template "T-Vending" --wifi-ssid MyNet   # ESP32 on a given network
+
+A Wi-Fi-only board (such as an ESP32) given no --wifi-ssid joins the
+strongest saved network it can see; save networks once with "blynk wifi add".`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if templateFlag != "" && deviceFlag != "" {
@@ -75,8 +78,12 @@ it automatically; template-free (DYNAMIC) firmware gets a template picker.
 				return fmt.Errorf("template %s has no alphanumeric template id (TMPL...)", templateLabel(tpl.ID, tpl.Name))
 			}
 
-			if wifiSSID != "" && !cmd.Flags().Changed("wifi-pass") {
-				if wifiPass, err = promptSecret(fmt.Sprintf("Wi-Fi password for %q (empty for an open network)", wifiSSID)); err != nil {
+			conf, err := loadConfig()
+			if err != nil {
+				return err
+			}
+			if wifiSSID != "" {
+				if wifiPass, err = wifiPassword(conf, wifiSSID, wifiPass, cmd.Flags().Changed("wifi-pass")); err != nil {
 					return err
 				}
 			}
@@ -123,13 +130,23 @@ it automatically; template-free (DYNAMIC) firmware gets a template picker.
 				tmplID = info.TmplID // checked above to be one of tpl's ids
 			}
 
+			if wifiSSID == "" {
+				if wifiSSID, wifiPass, err = chooseWiFi(sess, conf); err != nil {
+					return err
+				}
+			}
+
 			name := nameFlag
 			if name == "" {
 				name = defaultProvisionName(p.Name)
 			}
-			prompt := fmt.Sprintf("About to create device %q on template %s and pair %q with it. Continue?", name, templateLabel(tpl.ID, tpl.Name), p.Name)
+			overWiFi := ""
+			if wifiSSID != "" {
+				overWiFi = fmt.Sprintf(" on Wi-Fi %q", wifiSSID)
+			}
+			prompt := fmt.Sprintf("About to create device %q on template %s and pair %q with it%s. Continue?", name, templateLabel(tpl.ID, tpl.Name), p.Name, overWiFi)
 			if existing != nil {
-				prompt = fmt.Sprintf("About to pair %q with existing device %q (id %d). Continue?", p.Name, existing.Name, existing.ID)
+				prompt = fmt.Sprintf("About to pair %q with existing device %q (id %d)%s. Continue?", p.Name, existing.Name, existing.ID, overWiFi)
 			}
 			if !confirm(prompt) {
 				fmt.Println("Cancelled.")
@@ -192,8 +209,8 @@ it automatically; template-free (DYNAMIC) firmware gets a template picker.
 	cmd.Flags().StringVar(&deviceFlag, "device", "", "Pair an existing device instead of creating one (id or name)")
 	cmd.Flags().StringVar(&nameFlag, "name", "", "Name for the new device (default: the advertised name without \"Blynk \")")
 	cmd.Flags().StringVar(&bleName, "ble-name", "", "Only pair a device whose advertised name contains this, e.g. its F8XQ suffix")
-	cmd.Flags().StringVar(&wifiSSID, "wifi-ssid", "", "Wi-Fi network for the device to join (Wi-Fi boards such as ESP32)")
-	cmd.Flags().StringVar(&wifiPass, "wifi-pass", "", "Wi-Fi password (prompted for if --wifi-ssid is set and this isn't)")
+	cmd.Flags().StringVar(&wifiSSID, "wifi-ssid", "", "Wi-Fi network for the device to join (default for Wi-Fi-only boards: the strongest saved network the device can see)")
+	cmd.Flags().StringVar(&wifiPass, "wifi-pass", "", "Wi-Fi password (default: the saved network's, see `blynk wifi add`, else $"+wifiPassEnv+", else a prompt)")
 	cmd.Flags().DurationVar(&scanTimeout, "scan-timeout", 30*time.Second, "How long to look for an advertising device")
 	cmd.Flags().DurationVar(&connectTimeout, "connect-timeout", 30*time.Second, "How long to wait for the Bluetooth link (Windows can take ~15 s)")
 	cmd.Flags().DurationVar(&onlineTimeout, "online-timeout", time.Minute, "How long to wait for the device to show online in Blynk")

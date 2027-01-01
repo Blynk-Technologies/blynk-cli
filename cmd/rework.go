@@ -83,8 +83,12 @@ says what to do by hand (usually "blynk device provision --device <id>").
 				return fmt.Errorf("template %s has no alphanumeric template id (TMPL...)", templateLabel(tpl.ID, tpl.Name))
 			}
 
-			if wifiSSID != "" && !cmd.Flags().Changed("wifi-pass") {
-				if wifiPass, err = promptSecret(fmt.Sprintf("Wi-Fi password for %q (empty for an open network)", wifiSSID)); err != nil {
+			if wifiSSID != "" {
+				conf, err := loadConfig()
+				if err != nil {
+					return err
+				}
+				if wifiPass, err = wifiPassword(conf, wifiSSID, wifiPass, cmd.Flags().Changed("wifi-pass")); err != nil {
 					return err
 				}
 			}
@@ -119,7 +123,7 @@ says what to do by hand (usually "blynk device provision --device <id>").
 	cmd.Flags().StringVar(&templateFlag, "template", "", "Template the units run (id, TMPL id, or name) (required)")
 	cmd.Flags().StringVar(&targetVersion, "target-version", "", "Minimum firmware version that means a unit's OTA succeeded, compared against hardwareInfo.version (required)")
 	cmd.Flags().StringVar(&wifiSSID, "wifi-ssid", "", "Factory Wi-Fi network to join each unit to")
-	cmd.Flags().StringVar(&wifiPass, "wifi-pass", "", "Wi-Fi password (prompted for if --wifi-ssid is set and this isn't)")
+	cmd.Flags().StringVar(&wifiPass, "wifi-pass", "", "Wi-Fi password (default: the saved network's, see `blynk wifi add`, else $"+wifiPassEnv+", else a prompt)")
 	cmd.Flags().StringVar(&namePrefix, "name-prefix", "Rework", "Prefix for the temporary device name created per unit")
 	cmd.Flags().StringVar(&bleName, "ble-name", "", "Only handle devices whose advertised name contains this")
 	cmd.Flags().IntVar(&concurrency, "concurrency", 10, "Max number of units mid-rework (online/waiting for OTA) at once")

@@ -18,7 +18,8 @@ sessions.
 
 **`profile`/`auth`**, **`shipment`**, and now minimal **`device`** and
 **`user`** groups (`list`/`get` on both, plus `device provision`,
-`device flash`, `device info`, `user invite` and `user dev-mode` — see below). Everything else
+`device flash`, `device info`, `user invite` and `user dev-mode` — see below),
+plus **`wifi`** (saved networks for provisioning). Everything else
 (org, template, tag, automation, webhook, provisioning, static-token,
 upload, oauth) is designed (see below) but not being implemented yet —
 don't scaffold those commands until asked.
@@ -370,6 +371,7 @@ blynk-cli/
     device_flash.go        # device flash: firmware update over BLE
     device_info.go         # device info: query a device over BLE (read-only)
     user.go                 # user list/get/invite (minimal)
+    wifi.go                 # wifi add/list/remove; Wi-Fi password lookup + network auto-pick for provisioning
     prompt.go             # masked secret prompt, y/N confirm
     picker.go              # profile switch's interactive fzf-style picker
   internal/
@@ -587,6 +589,42 @@ job checks that path before tagging. **Mac BLE confirmed working**
 (2026-12-03, v0.4.0 release zip, `device scan` found a ForkFarms unit).
 macOS shows a per-host CoreBluetooth UUID instead of the MAC address,
 hence the wider ADDRESS column on darwin in `device scan`.
+
+## `wifi` — saved networks for provisioning (added 2027-01-01)
+
+```
+wifi add <ssid> [--password | --open]   # prompts (hidden) when neither is given
+wifi list [--reveal]
+wifi remove <ssid> [-y]
+```
+
+Built so an agent can run `device provision` without the Wi-Fi password
+passing through its context or shell history: a person types it once.
+Stored under `wifi:` in config.yaml, keyed by SSID (exact, case-sensitive),
+global rather than per profile (the network depends on where the device
+is, not whose org). Plaintext like client secrets, same deferred
+permission/keychain plans; `WiFiNetwork` is a struct so a secret-store
+field can be added. Its password has `json:"-"`, and `wifi list -o json`
+only includes it with `--reveal`.
+
+- **Password lookup** (`wifiPassword`, used by `device provision` and
+  `rework run` when `--wifi-ssid` is given): `--wifi-pass` flag, else the
+  saved network, else `$BLYNK_WIFI_PASS` (for CI), else a hidden prompt —
+  and with no terminal, an error naming `blynk wifi add` instead of reading
+  EOF as an empty password.
+- **No `--wifi-ssid` on `device provision`** (`chooseWiFi`): if the device's
+  `ifs` reply shows Wi-Fi as its *only* interface, the CLI sends `scan` and
+  uses the strongest saved network the device can see; none saved → error
+  listing what it sees and what's saved. Runs before the device is created.
+  Gateways with Ethernet/cellular, and firmware that times out or refuses
+  `ifs`, keep the old behaviour (no Wi-Fi unless asked). A dropped link
+  during `ifs` is an error, since carrying on would create the device and
+  then fail to pair it. `rework run` doesn't auto-pick: a factory station
+  names its network.
+- **Verified live 2027-01-01** on an ESP32-C3 running the public
+  `blynk/edgent` 1.0.4 component (re-pairing a device with no Wi-Fi
+  flags): it answers `ifs` with Wi-Fi only and `scan` with the networks it
+  sees; the saved network was picked and the device came online.
 
 ## `device flash` — firmware update over Bluetooth (added 2026-12-05)
 

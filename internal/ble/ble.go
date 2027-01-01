@@ -192,6 +192,7 @@ type Interface struct {
 	MAC     string `json:"mac,omitempty"`    // wifi/eth
 	Status  string `json:"status,omitempty"` // Linux gateways: ready or unavailable
 	FiveGHz *int   `json:"5ghz,omitempty"`   // Edgent Wi-Fi: 1 if 5 GHz capable; nil if not reported
+	Scan    int    `json:"scan,omitempty"`   // 1 if the device answers {"t":"scan"} for this interface
 	IMEI    string `json:"imei,omitempty"`   // cell
 	IMSI    string `json:"imsi,omitempty"`   // cell
 	ICCID   string `json:"iccid,omitempty"`  // cell
@@ -220,6 +221,44 @@ func (s *Session) Interfaces(ctx context.Context) ([]Interface, error) {
 		return nil, err
 	}
 	return ifs, decodeErr
+}
+
+// Network is one Wi-Fi network the device can see, from its reply to
+// {"t":"scan"}.
+type Network struct {
+	SSID  string `json:"ssid"`
+	BSSID string `json:"bssid,omitempty"`
+	RSSI  int    `json:"rssi"`
+	Sec   string `json:"sec,omitempty"` // e.g. WPA2, OPEN
+	Ch    int    `json:"ch,omitempty"`
+}
+
+// ScanNetworks asks the device which Wi-Fi networks it can see. The reply
+// is scan_start, one "scan" per network, then scan_end; a device without
+// Wi-Fi answers with an error.
+func (s *Session) ScanNetworks(ctx context.Context) ([]Network, error) {
+	if err := s.send(map[string]string{"t": "scan"}); err != nil {
+		return nil, err
+	}
+	var nets []Network
+	var decodeErr error
+	_, err := s.await(ctx, func(m message) {
+		if m.kind() != "scan" {
+			return
+		}
+		var n Network
+		if err := json.Unmarshal(m.raw, &n); err != nil {
+			decodeErr = fmt.Errorf("decode scan: %w", err)
+			return
+		}
+		if n.SSID != "" { // hidden networks can't be chosen by name
+			nets = append(nets, n)
+		}
+	}, "scan_end")
+	if err != nil {
+		return nil, err
+	}
+	return nets, decodeErr
 }
 
 // Configure stages cfg on the device. Nothing is applied until Connect.

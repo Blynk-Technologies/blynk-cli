@@ -185,3 +185,44 @@ func TestInfoWithUIDAndCaps(t *testing.T) {
 		t.Fatalf("info=%+v err=%v", info, err)
 	}
 }
+
+func TestScanNetworks(t *testing.T) {
+	s, _ := newFakeSession(t, 517, map[string][]string{
+		"scan": {
+			`{"t":"scan_start"}`,
+			`{"t":"scan","ssid":"Office","bssid":"AA:BB:CC:DD:EE:01","rssi":-52,"sec":"WPA2","ch":6}`,
+			`{"t":"scan","ssid":"","bssid":"AA:BB:CC:DD:EE:02","rssi":-40,"sec":"WPA2","ch":1}`,
+			`{"t":"scan","ssid":"Guest","bssid":"AA:BB:CC:DD:EE:03","rssi":-70,"sec":"OPEN","ch":11}`,
+			`{"t":"scan_end"}`,
+		},
+	})
+	nets, err := s.ScanNetworks(ctx(t))
+	if err != nil {
+		t.Fatalf("ScanNetworks: %v", err)
+	}
+	if len(nets) != 2 || nets[0].SSID != "Office" || nets[0].RSSI != -52 || nets[1].SSID != "Guest" || nets[1].Sec != "OPEN" {
+		t.Errorf("nets = %+v (hidden network should be skipped)", nets)
+	}
+}
+
+func TestScanNetworksNoWiFi(t *testing.T) {
+	s, _ := newFakeSession(t, 517, map[string][]string{"scan": {`{"t":"error","msg":"no wifi"}`}})
+	if _, err := s.ScanNetworks(ctx(t)); err == nil || !strings.Contains(err.Error(), "no wifi") {
+		t.Errorf("err = %v, want the device's no wifi error", err)
+	}
+}
+
+func TestInterfaceScanFlag(t *testing.T) {
+	s, _ := newFakeSession(t, 517, map[string][]string{"ifs": {
+		`{"t":"ifs_start"}`,
+		`{"t":"if","name":"wifi","mac":"AA:BB:CC:DD:EE:FF","scan":1,"5ghz":0,"static_ip":0}`,
+		`{"t":"ifs_end"}`,
+	}})
+	ifs, err := s.Interfaces(ctx(t))
+	if err != nil {
+		t.Fatalf("Interfaces: %v", err)
+	}
+	if len(ifs) != 1 || ifs[0].Scan != 1 {
+		t.Errorf("ifs = %+v, want one wifi interface with scan=1", ifs)
+	}
+}

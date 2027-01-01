@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -186,5 +187,58 @@ func TestIsStaticToken(t *testing.T) {
 				t.Errorf("IsStaticToken() = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestWiFiSaveLoadRoundTrip(t *testing.T) {
+	setHome(t, t.TempDir())
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	cfg.SetWiFi("Office", WiFiNetwork{Password: "hunter22"})
+	cfg.SetWiFi("Guest", WiFiNetwork{}) // open network
+	if err := cfg.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	reloaded, err := Load()
+	if err != nil {
+		t.Fatalf("Load (after save): %v", err)
+	}
+	if got := reloaded.WiFiNames(); len(got) != 2 || got[0] != "Guest" || got[1] != "Office" {
+		t.Errorf("WiFiNames = %v, want [Guest Office]", got)
+	}
+	if n, ok := reloaded.GetWiFi("Office"); !ok || n.Password != "hunter22" {
+		t.Errorf("Office = %+v, %v", n, ok)
+	}
+	if n, ok := reloaded.GetWiFi("Guest"); !ok || n.Password != "" {
+		t.Errorf("Guest = %+v, %v", n, ok)
+	}
+	if _, ok := reloaded.GetWiFi("office"); ok {
+		t.Error("GetWiFi matched a different case; SSIDs are case-sensitive")
+	}
+
+	if !reloaded.RemoveWiFi("Guest") || reloaded.RemoveWiFi("Guest") {
+		t.Error("RemoveWiFi should report true once, then false")
+	}
+}
+
+func TestConfigWithoutWiFiOmitsKey(t *testing.T) {
+	setHome(t, t.TempDir())
+
+	cfg, _ := Load()
+	cfg.Set("p", Profile{Server: "s"})
+	if err := cfg.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	path, _ := Path()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "wifi") {
+		t.Errorf("config without saved networks shouldn't have a wifi key:\n%s", data)
 	}
 }
